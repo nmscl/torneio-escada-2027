@@ -32,3 +32,13 @@
 .ed-condicoes>.form-body{padding:26px 24px}.ed-largo{width:min(620px,calc(100% - 24px))}.ed-qr{text-align:center}.ed-qr img{display:block;margin:0 auto;width:min(320px,100%);height:auto;background:#fff;border-radius:12px;image-rendering:pixelated}.ed-qr p{overflow-wrap:anywhere}.ed-qr .actions{justify-content:center}
 @media (max-width:560px){.ed-endereco{flex-wrap:wrap}.ed-endereco>div{flex-basis:100%}}
 .ed-condicoes .form-body form{padding:0}.login-note{display:flex;flex-wrap:wrap;gap:4px 14px}
+
+/* Assinatura do autor, igual em todas as aplicações: barra escura ao fundo, ao centro */
+html .public-footer,html .screen-footer{justify-content:center;gap:0;background:#0f1c2e;color:#c5d1e2;border-top:3px solid #ffc23b;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-family:Figtree,"Segoe UI",Roboto,Arial,sans-serif;font-weight:500;font-size:13px}
+html .public-footer{z-index:1001}
+html .public-footer .logo-autor,html .screen-footer .logo-autor{display:inline-block;line-height:0;padding:4px 10px;margin:-4px -10px -4px -2px;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html .public-footer .logo-autor::before{content:none}
+.logo-autor svg{height:19px;width:auto;display:block}.logo-autor .cml-tinta{fill:#f4f1e8}
+html .screen-footer{padding-top:clamp(5px,.7vh,14px);padding-bottom:clamp(5px,.7vh,14px);font-size:clamp(13px,1.3vh,26px)}.screen-footer .logo-autor svg{height:1.46em}
+html .ed-gate{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+@media (max-width:700px){html .public-footer{font-size:11.5px}}
