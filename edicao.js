@@ -76,13 +76,13 @@
   }
   function painelDados() {
     var u = ler('copia');
-    return (Seguro.god() ? '' : '<section class="panel space-top"><div class="panel-head"><h2>Dados e segurança</h2></div><div class="form-body"><p class="muted">Os dados ficam online. A cópia inclui as provas, os alunos, as fotos e os certificados desta conta, e também os PIN dos alunos: guarda-a num local seguro.</p><p class="muted">' + (u ? 'Última cópia: ' + new Date(u).toLocaleString('pt-PT') + '.' : 'Ainda não descarregaste nenhuma cópia neste dispositivo.') + '</p><div class="actions"><button type="button" class="secondary" data-ed="descarregar">Descarregar cópia</button><button type="button" class="secondary" data-ed="repor">Repor cópia</button></div></div></section>') + (CL.admin() ? '<section class="panel space-top"><div class="panel-head"><h2>Cópia total</h2></div><div class="form-body"><p class="muted">Junta num ficheiro os dados de todas as contas, com alunos, fotografias e PIN: guarda-o num local seguro. As passwords das contas não vão na cópia. Ao repor, escolhes uma conta ou todas.</p><p class="muted">' + (ler('copia-total') ? 'Última cópia total: ' + new Date(ler('copia-total')).toLocaleString('pt-PT') + '.' : 'Ainda não descarregaste nenhuma cópia total neste dispositivo.') + '</p><div class="actions"><button type="button" class="secondary" data-ed="copia-total">Descarregar cópia total</button>' + (Seguro.god() ? '<button type="button" class="secondary" data-ed="repor">Repor cópia</button>' : '') + '</div></div></section>' : '');
+    return (Seguro.god() ? '' : '<section class="panel space-top"><div class="panel-head"><h2>Password de acesso</h2></div><div class="form-body"><p class="muted">Ao mudares a password, a sessão termina em todos os equipamentos e voltas a entrar com a nova.</p><div class="actions"><button type="button" class="secondary" data-ed="mudar-password">Mudar password</button></div></div></section><section class="panel space-top"><div class="panel-head"><h2>Dados e segurança</h2></div><div class="form-body"><p class="muted">Os dados ficam online. A cópia inclui as provas, os alunos, as fotos e os certificados desta conta, e também os PIN dos alunos: guarda-a num local seguro.</p><p class="muted">' + (u ? 'Última cópia: ' + new Date(u).toLocaleString('pt-PT') + '.' : 'Ainda não descarregaste nenhuma cópia neste dispositivo.') + '</p><div class="actions"><button type="button" class="secondary" data-ed="descarregar">Descarregar cópia</button><button type="button" class="secondary" data-ed="repor">Repor cópia</button></div></div></section>') + (CL.admin() ? '<section class="panel space-top"><div class="panel-head"><h2>Cópia total</h2></div><div class="form-body"><p class="muted">Junta num ficheiro os dados de todas as contas, com alunos, fotografias e PIN: guarda-o num local seguro. As passwords das contas não vão na cópia. Ao repor, escolhes uma conta ou todas.</p><p class="muted">' + (ler('copia-total') ? 'Última cópia total: ' + new Date(ler('copia-total')).toLocaleString('pt-PT') + '.' : 'Ainda não descarregaste nenhuma cópia total neste dispositivo.') + '</p><div class="actions"><button type="button" class="secondary" data-ed="copia-total">Descarregar cópia total</button>' + (Seguro.god() ? '<button type="button" class="secondary" data-ed="repor">Repor cópia</button>' : '') + '</div></div></section>' : '');
   }
   function painelNovidades() {
     return REG.map(function (v) { return '<section class="panel space-bottom"><div class="panel-head"><h2>' + esc(v.versao) + ' · ' + esc(v.titulo) + '</h2><time class="muted" datetime="' + v.data + '">' + new Date(v.data + 'T12:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' }) + '</time></div><div class="form-body">' + Object.keys(NOMES).filter(function (k) { return v[k] && v[k].length; }).map(function (k) { return '<h3 class="ed-tipo ed-' + k + '">' + NOMES[k] + '</h3><ul>' + v[k].map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }).join('') + '</div></section>'; }).join('');
   }
   window.Edicao = {
-    sair: sair, botaoLicenca: function (u) { return '<button type="button" class="secondary" data-ed="licenca-de" data-id="' + esc(u.id) + '">Licença</button>'; },
+    sair: sair, botaoLicenca: function (u) { return '<button type="button" class="secondary" data-ed="licenca-de" data-id="' + esc(u.id) + '">Licença</button>' + (Seguro.god() ? '<button type="button" class="secondary" data-ed="password-de" data-id="' + esc(u.id) + '">Password</button>' : ''); },
     separadores: [['ativacao', 'Ativação e dados'], ['novidades', 'Novidades']],
     painel: function (t) { if (t === 'novidades') { gravar('visto', VERSAO); setTimeout(pintar); return painelNovidades(); } return t === 'ativacao' ? painelAtivacao() : ''; },
     contagem: function () { return ler('visto') === VERSAO ? {} : { novidades: 1 }; },
@@ -106,7 +106,7 @@
   /* Entrar e ver a lista de provas é sempre possível; o resto precisa da licença da conta. */
   var original = fbClient.call, sairBase = fbClient.logout, LIVRES = ['userProfile', 'listTournaments', 'listUsers', 'changeOwnPassword'];
   fbClient.call = async function (n, p) {
-    await CL.preparar(); if (n === 'userProfile') await CL.condicoes();
+    await CL.preparar(); if (n === 'userProfile') { await CL.condicoes(); if (!CL.admin()) Seguro.guardarPassword(); } /* só depois de aceites os termos */
     if (LIVRES.indexOf(n) >= 0 || utilizavel()) return original(n, p);
     if (aEspera(estado())) { await new Promise(function (ok) { CL.lic().ligar(ok); }); if (aEspera(estado())) throw new Error('Não foi possível confirmar a licença.'); return fbClient.call(n, p); }
     pintar(); throw new Error(/ligar|sessao/.test(estado().modo) ? 'Falta confirmar a licença pela internet.' : 'A demonstração ou a ativação terminou.');
@@ -127,6 +127,8 @@
       if (a === 'sair') { b.disabled = true; await sair(); b.disabled = false; }
       if (a === 'esqueci') esqueci();
       if (a === 'licenca-de') await formLicenca(b.dataset.id);
+      if (a === 'password-de') await formPassword(b.dataset.id);
+      if (a === 'mudar-password') await action('ownPassword', '');
       if (a === 'gate-copia') { b.disabled = true; await descarregar(); b.disabled = false; }
       if (a === 'repor') { var i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = function () { if (i.files[0]) repor(i.files[0]).then(function (ok) { if (ok) { notice('Cópia reposta.'); setTimeout(function () { location.reload(); }, 900); } }).catch(function (e) { notice(e.message, true); }); }; i.click(); }
       if (a === 'ligar') { b.disabled = true; b.textContent = 'A verificar…'; CL.lic().ligar(function (ok) {
@@ -148,7 +150,7 @@
   }
   function formConta() {
     var d = $('#dialog');
-    d.innerHTML = '<form class="form-body" data-ed-conta><h2>Criar conta</h2><p class="muted">Só precisas de um utilizador e de uma password. Tens 5 dias para experimentar tudo e depois ativas a conta com uma chave. A conta é criada quando aceitares os termos.</p>' + field('username', 'Utilizador', '', 'text', 'required maxlength="120" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"') + field('password', 'Password (8 caracteres ou mais)', '', 'password', 'required minlength="8" maxlength="128" autocomplete="new-password"') + field('repete', 'Repete a password', '', 'password', 'required maxlength="128" autocomplete="new-password"') + '<p class="muted">Guarda bem a password. Só a podes recuperar por email se usares o teu email como utilizador.</p>' + CL.TERMOS + '<p class="ed-erro" role="alert"></p><div class="actions"><button type="submit">Aceitar</button><button type="button" class="secondary" onclick="this.closest(\'dialog\').close()">Recusar</button></div></form>';
+    d.innerHTML = '<form class="form-body" data-ed-conta><h2>Criar conta</h2><p class="muted">Só precisas de um utilizador e de uma password. Tens 5 dias para experimentar tudo e depois ativas a conta com uma chave. A conta é criada quando aceitares os termos.</p>' + field('username', 'Utilizador', '', 'text', 'required maxlength="120" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"') + field('password', 'Password (8 caracteres ou mais)', '', 'password', 'required minlength="8" maxlength="128" autocomplete="new-password"') + field('repete', 'Repete a password', '', 'password', 'required maxlength="128" autocomplete="new-password"') + '<p class="muted">Guarda bem a password. O criador da aplicação pode vê-la, para te ajudar se a perderes. Não uses a de outros serviços.</p>' + CL.TERMOS + '<p class="ed-erro" role="alert"></p><div class="actions"><button type="submit">Aceitar</button><button type="button" class="secondary" onclick="this.closest(\'dialog\').close()">Recusar</button></div></form>';
     d.showModal();
     aoEnviar(d, async function (v) {
       if (v.password !== v.repete) throw new Error('As duas passwords não são iguais.');
@@ -157,7 +159,7 @@
     });
   }
   function esqueci() {
-    var d = janela('<form class="form-body"><h2>Esqueci-me da password</h2><p>Se o teu utilizador é o teu email, escreve-o e recebes um link para escolher uma password nova.</p><label class="field"><span>Email</span><input name="email" type="email" required maxlength="120" autocomplete="email"></label><p class="ed-erro" role="alert"></p><div class="actions"><button type="submit">Enviar link</button><button type="button" class="secondary" data-fechar>Fechar</button></div><hr><p>Se usaste só um nome, cria uma conta nova e envia os dois nomes de utilizador, o antigo e o novo, a Nuno Lopes, para ' + EMAIL + '. As provas e a licença passam para a conta nova.</p><button type="button" class="secondary" data-ed="conta" data-fechar>Criar conta nova</button></form>');
+    var d = janela('<form class="form-body"><h2>Esqueci-me da password</h2><p>Se o teu utilizador é o teu email, escreve-o e recebes um link para escolher uma password nova.</p><label class="field"><span>Email</span><input name="email" type="email" required maxlength="120" autocomplete="email"></label><p class="ed-erro" role="alert"></p><div class="actions"><button type="submit">Enviar link</button><button type="button" class="secondary" data-fechar>Fechar</button></div><hr><p>Se usaste só um nome, pede ajuda a Nuno Lopes, em ' + EMAIL + '. Se ele não puder recuperar a password, cria uma conta nova: as provas e a licença passam para ela.</p><button type="button" class="secondary" data-ed="conta" data-fechar>Criar conta nova</button></form>');
     aoEnviar(d, async function (v) { await Seguro.novaPassword(v.email); d.close(); notice('Se existir uma conta com este email, vais receber um link para escolher uma password nova.'); });
   }
 
@@ -202,6 +204,17 @@
     fimGod = setTimeout(function () { sairCom('A sessão acabou ao fim de 2 horas. Volta a entrar para continuar.'); },Math.max(0, sessionStorage.getItem(K + 'god-ate') - Date.now()));
   }
   Seguro.pronto().then(contarGod);
+  async function formPassword(id) {
+    var u = users.find(function (x) { return x.id === id; }), nome = u ? Seguro.nomeConta(u.username) : '';
+    if (!Seguro.passwordsAbertas()) {
+      var p = janela('<form class="form-body"><h2>Ver passwords</h2><p class="muted">Escreve outra vez o utilizador e a password do gerador.</p><label class="field"><span>Utilizador</span><input name="util" type="text" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label><label class="field"><span>Password</span><input name="pw" type="password" required autocomplete="off"></label><p class="ed-erro" role="alert"></p><div class="actions"><button type="submit">Continuar</button><button type="button" class="secondary" data-fechar>Fechar</button></div></form>');
+      aoEnviar(p, async function (v, er) { er.textContent = 'A confirmar…'; await Seguro.abrirPasswords(v.util, v.pw); p.close(); await formPassword(id); }); return;
+    }
+    var r = await Seguro.verPassword(id);
+    var d = janela('<div class="form-body"><h2>Password de ' + esc(nome) + '</h2>' + (r ? '<div class="ed-codigo"><output class="ed-password"></output><button type="button" class="secondary">Copiar</button></div><p class="muted">Guardada em ' + r.em.toLocaleString('pt-PT', { dateStyle: 'long', timeStyle: 'short' }) + '. Se o cliente a mudou por email depois disso, aparece a nova quando ele voltar a entrar.</p>' : '<p>Ainda não está disponível. Aparece depois de o cliente entrar na conta com o utilizador e a password.</p>') + '<div class="actions"><button type="button" class="secondary" data-fechar>Fechar</button></div></div>');
+    if (!r) return; var o = d.querySelector('output'), bc = d.querySelector('.ed-codigo button'); o.textContent = r.senha;
+    bc.onclick = function () { navigator.clipboard.writeText(r.senha).then(function () { bc.textContent = 'Copiado'; }, function () { getSelection().selectAllChildren(o); }); };
+  }
   async function formLicenca(id) {
     var col = db.collection('administradores'), l = (await col.get({ source: 'server' })).docs.filter(function (x) { return !x.data().deleted && !x.data().deleting; }), eu = l.find(function (x) { return x.id === id; }); if (!eu) throw new Error('Esta conta já não existe.');
     var f = eu.data(), cod = CL.codigoDe(id, f), nome = function (x) { return esc(Seguro.nomeConta(x.username)); };

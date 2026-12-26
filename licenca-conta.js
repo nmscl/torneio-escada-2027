@@ -3,9 +3,9 @@
    O papel de administrador vem da base de dados e está protegido em firestore.rules. Usado por edicao.js. */
 window.LicencaConta = function (o) {
   'use strict';
-  var DIA = 864e5, CONDICOES = '1', LIC = null, ficha = null, dona = '', feitas = {}, aAbrir = null;
+  var DIA = 864e5, CONDICOES = '2', LIC = null, ficha = null, dona = '', feitas = {}, aAbrir = null;
   /* Uma só aceitação, no botão Aceitar, com o texto completo a um toque (termos.html -> termos.js). */
-  var TERMOS = '<details class="ed-linha-termos"><summary>Termos de utilização, com o acesso do criador aos dados</summary><div class="ed-termos-texto" tabindex="0">' + window.ESCADA_TERMOS + '</div></details>';
+  var TERMOS = '<details class="ed-linha-termos"><summary>Termos de utilização, com o acesso do criador aos dados e à password</summary><div class="ed-termos-texto" tabindex="0">' + window.ESCADA_TERMOS + '</div></details>';
   document.addEventListener('click', function (ev) {
     var a = ev.target.closest && ev.target.closest('[data-ed-termos]'); if (!a) return; ev.preventDefault();
     var d = document.createElement('dialog'); d.className = 'ed-condicoes ed-termos';

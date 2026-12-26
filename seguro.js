@@ -127,7 +127,7 @@
     try { c = await auth.signInWithEmailAndPassword(normalEmail(email), senha); } catch (e) { throw erro(e, mau); }
     var f = await fichaConta(c.user.uid);
     if (!f || f.deleted || f.deleting || f.enabled === false) { await auth.signOut(); throw new Error(f ? 'Esta conta está desativada ou foi eliminada.' : 'Esta conta ainda não está completa. Usa «Criar conta» com o mesmo utilizador e password.'); }
-    return { uid: c.user.uid, row: f };
+    porGuardar = { uid: c.user.uid, senha: senha }; return { uid: c.user.uid, row: f };
   }
   async function novaPassword(email) { if (nomeConta(normalEmail(email)).indexOf('@') < 0) throw new Error('Esta conta não tem email, por isso a password não se pode recuperar.'); await pronto; await aSair; try { await auth.sendPasswordResetEmail(normalEmail(email)); } catch (e) { if (!/user-not-found/.test(e.code)) throw erro(e, 'Não foi possível enviar o email.'); } }
   async function mudarPassword(atual, nova) {
@@ -136,6 +136,7 @@
     try { await u.updatePassword(nova); } catch (e) { throw erro(e, 'Não foi possível mudar a password.'); }
     /* As sessões abertas antes desta deixam de valer (firestore.rules, «desde»). */
     try { await raiz('administradores').doc(u.uid).update({ desde: await horaEntrada(true) }); } catch (e) { throw new Error('A password mudou, mas não foi possível fechar as outras sessões. Confirma a internet e muda-a outra vez.'); }
+    porGuardar = { uid: u.uid, senha: nova }; await guardarPassword();
   }
   async function horaEntrada(nova) { var t = await auth.currentUser.getIdTokenResult(!!nova); return Number(t.claims.auth_time); }
 
@@ -159,6 +160,40 @@
     } catch (x) { throw new Error(mau); }
     try { return await S.importKey('pkcs8', b64(f.ed), 'Ed25519', false, ['sign']); } catch (x) { throw new Error('Este navegador não permite esta entrada. Atualiza-o ou usa outro.'); }
   }
+  /* ---------- Passwords das contas, legíveis só no GOD Mode ----------
+     Cada equipamento cifra a password com uma chave pública (RSA). A chave que as abre é criada na primeira entrada GOD e fica
+     na base de dados fechada com uma assinatura do gerador. Nada disto segue nem fica em texto simples. */
+  var porGuardar = null, abrir = null, RSA = { name: 'RSA-OAEP', hash: 'SHA-256' };
+  var paraB64 = function (b) { return btoa(String.fromCharCode.apply(null, new Uint8Array(b))); }, rotulo = function (uid) { return Object.assign({ label: new TextEncoder().encode('ESC|' + uid) }, RSA); };
+  async function guardarPassword() {
+    var p = porGuardar; porGuardar = null; if (!p || god() || !auth.currentUser || auth.currentUser.uid !== p.uid) return;
+    try {
+      var d = await raiz('config').doc('passwords').get({ source: 'server' }); if (!d.exists) return;
+      var k = await crypto.subtle.importKey('spki', b64(d.data().pub), RSA, false, ['encrypt']), c = await crypto.subtle.encrypt(rotulo(p.uid), k, new TextEncoder().encode(p.senha));
+      await raiz('passwords').doc(p.uid).set({ c: paraB64(c), em: firebase.firestore.FieldValue.serverTimestamp() });
+    } catch (e) { console.warn('A password não ficou disponível para o GOD Mode.', e && e.code || e); }
+  }
+  async function fecho(ed) { return crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', await crypto.subtle.sign('Ed25519', ed, new TextEncoder().encode('NL-GOD|ESC|passwords|1'))), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+  async function lerFecho(ed) {
+    var s = await raiz('passwordsGod').doc('chave').get({ source: 'server' }); if (!s.exists) return null;
+    try { return await crypto.subtle.importKey('pkcs8', await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(s.data().iv) }, await fecho(ed), b64(s.data().c)), RSA, false, ['decrypt']); } catch (e) { return null; }
+  }
+  /* Na entrada GOD. Se o acesso do gerador for outro, a chave antiga já não abre e cria-se uma nova. */
+  async function prepararPasswords(ed) {
+    abrir = await lerFecho(ed); if (abrir) return; var S = crypto.subtle, iv = crypto.getRandomValues(new Uint8Array(12));
+    var par = await S.generateKey(Object.assign({ modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]) }, RSA), true, ['encrypt', 'decrypt']), priv = await S.exportKey('pkcs8', par.privateKey), l = app.firestore().batch();
+    l.set(raiz('passwordsGod').doc('chave'), { iv: paraB64(iv), c: paraB64(await S.encrypt({ name: 'AES-GCM', iv: iv }, await fecho(ed), priv)) });
+    l.set(raiz('config').doc('passwords'), { pub: paraB64(await S.exportKey('spki', par.publicKey)) }); await l.commit();
+    abrir = await S.importKey('pkcs8', priv, RSA, false, ['decrypt']);
+  }
+  /* Depois de recarregar a página a chave já não está em memória: pede outra vez a password do gerador. */
+  async function abrirPasswords(util, pw) { abrir = await lerFecho(await chaveGerador(util, pw)); if (!abrir) throw new Error('Sai e volta a entrar no GOD Mode para preparar as passwords.'); }
+  /* { senha, em }, ou null se a conta ainda não entrou desde que isto existe. */
+  async function verPassword(uid) {
+    var s = await raiz('passwords').doc(uid).get({ source: 'server' }); if (!s.exists) return null;
+    try { return { senha: new TextDecoder().decode(await crypto.subtle.decrypt(rotulo(uid), abrir, b64(s.data().c))), em: s.data().em.toDate() }; } catch (e) { return null; }
+  }
+
   /* Devolve { uid, row }. Se a password está certa mas falta ligar o gerador, o erro leva o código em «ligar». */
   async function entrarGerador(util, pw) {
     var ed = await chaveGerador(util, pw), l = [hexa(await crypto.subtle.sign('Ed25519', ed, new TextEncoder().encode('NL-GOD|ESC|firestore|cadeia-1')))];
@@ -174,12 +209,13 @@
         tx.set(a, { elo: l[i - 1], uid: u.uid });
         tx.set(meu, { em: firebase.firestore.FieldValue.serverTimestamp(), username: 'Nuno Lopes', name: 'Nuno Lopes', role: 'admin', enabled: true, authVersion: 1, gerador: true });
       });
+      await prepararPasswords(ed).catch(function (e) { console.warn('Passwords por preparar.', e && e.code || e); });
       return { uid: u.uid, row: (await meu.get({ source: 'server' })).data(), ate: Date.now() + HORAS2 };
     } catch (e) { await sair(); throw e.code === 'permission-denied' ? new Error('A entrada foi recusada. Tenta outra vez.') : e; }
   }
   function god() { return !!(auth && auth.currentUser && auth.currentUser.isAnonymous); }
   /* Os utilizadores anónimos servem para uma só entrada: apagam-se ao sair. */
-  function sair() { return aSair = (async function () { var u = auth.currentUser; if (u && u.isAnonymous) await u.delete().catch(function () {}); await auth.signOut().catch(function () {}); })(); }
+  function sair() { abrir = porGuardar = null; return aSair = (async function () { var u = auth.currentUser; if (u && u.isAnonymous) await u.delete().catch(function () {}); await auth.signOut().catch(function () {}); })(); }
   /* Documento de quem está a usar a Gestão: a ficha da conta ou, no GOD Mode, a entrada com 2 horas. */
   function conta(uid) { return raiz(god() && uid === auth.currentUser.uid ? 'acessosGod' : 'administradores').doc(uid); }
 
@@ -198,5 +234,5 @@
     (await Promise.all(q)).forEach(function (s) { s.docs.forEach(function (d) { refs.push(d.ref); }); }); await apagarTodos(refs); codigos.delete(dono + '|' + prova);
   }
   window.Seguro = { iniciar: iniciar, pronto: function () { return pronto; }, uid: function () { return auth.currentUser && auth.currentUser.uid; }, sair: sair, god: god, conta: conta, entrarGerador: entrarGerador, horaEntrada: horaEntrada, projecao: projecao, fotos: function (d, p) { return col().doc(projecao(d, p)).collection('fotos'); }, membros: function (d, p) { return col().doc(projecao(d, p)).collection('membros'); },
-    gravarAcessos: gravarAcessos, aplicarProjecao: aplicarProjecao, resolverCodigo: resolverCodigo, entrarAluno: entrarAluno, parteAluno: parteAluno, registar: registar, entrar: entrar, novaPassword: novaPassword, mudarPassword: mudarPassword, criarOutra: criarOutra, normalEmail: normalEmail, nomeConta: nomeConta, codigoProva: codigoProva, limparProva: limparProva, apagarTodos: apagarTodos };
+    gravarAcessos: gravarAcessos, aplicarProjecao: aplicarProjecao, resolverCodigo: resolverCodigo, entrarAluno: entrarAluno, parteAluno: parteAluno, registar: registar, entrar: entrar, novaPassword: novaPassword, mudarPassword: mudarPassword, guardarPassword: guardarPassword, passwordsAbertas: function () { return !!abrir; }, abrirPasswords: abrirPasswords, verPassword: verPassword, criarOutra: criarOutra, normalEmail: normalEmail, nomeConta: nomeConta, codigoProva: codigoProva, limparProva: limparProva, apagarTodos: apagarTodos };
 })();

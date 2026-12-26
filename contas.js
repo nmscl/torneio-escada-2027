@@ -179,6 +179,7 @@
     if (n === 'deleteUser' && p.id !== profile.uid) {
       await fbAccount(true); var s = await db.collection('administradores').doc(p.id).get();
       for (var x of s.exists ? provasDe(s.data().provas) : []) await Seguro.limparProva(p.id, x);
+      await db.collection('passwords').doc(p.id).delete();
     }
     return antigo(n, p);
   }
