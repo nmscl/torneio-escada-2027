@@ -229,3 +229,4 @@ html .public-footer .logo-autor svg{height:16px}html .public-footer .logo-autor 
 .tile-podium[data-escada="F"]{--grupo:var(--coral);--grupo-ink:var(--coral-ink);--grupo-soft:var(--coral-soft)}
 .tile-podium>.tile-head{margin:0;padding:15px 18px;background:var(--grupo);color:var(--grupo-ink)}.tile-podium>.tile-head h2{color:inherit;font-size:21px}.tile-podium>.tile-head .badge{background:rgba(255,255,255,.92);color:#16161b}
 .tile-podium .mini-podium{padding-top:22px}.tile-podium .mini-podium .p1 b{height:118px}.tile-podium .mini-podium .p2 b{height:84px}.tile-podium .mini-podium .p3 b{height:60px}
+.med-page.med-m .med-el.k-logos em{color:#16161b}.med-m .cert-photo{border-color:#fff;box-shadow:none}.med-m .cert-photo b{font-family:"Bricolage Grotesque","Arial Black",sans-serif;font-weight:750;color:inherit}

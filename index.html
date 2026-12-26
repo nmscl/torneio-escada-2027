@@ -2973,6 +2973,22 @@ function certCloudBadge(){const el=document.getElementById('cert-cloud');if(!el)
 
 /* ---------- Desenho predefinido «Arena» (em linha com a classificação e a plataforma) ---------- */
 function certAccent(t){const x=CERT_TYPES.find(y=>y[0]===t);return {hi:x[2],lo:x[3],label:x[1]}}
+function certElementosAntigos(t){
+ const podium=t!=='part',a=certAccent(t);
+ const display='Unbounded, "Arial Black", sans-serif',text='Figtree, Arial, sans-serif';
+ return [
+  {id:'logos',kind:'logos',x:83,y:13,w:26,h:9},
+  {id:'title',kind:'text',text:'{torneio}',x:57,y:14,w:56,size:11.5,color:a.hi,font:text,bold:true,italic:false,align:'center',ls:4,upper:true,shadow:false},
+  {id:'subtitle',kind:'text',text:podium?'Certificado de Mérito':'Certificado de Participação',x:57,y:23,w:62,size:21,color:'#ffffff',font:display,bold:true,italic:false,align:'center',ls:.5,upper:true,shadow:true},
+  {id:'intro',kind:'text',text:'Este certificado é atribuído a',x:57,y:32,w:60,size:12,color:'#adbdf4',font:text,bold:false,italic:true,align:'center',ls:0,upper:false,shadow:false},
+  {id:'name',kind:'text',text:'{nome}',x:57,y:42,w:66,size:38,color:'#ffffff',font:display,bold:true,italic:false,align:'center',ls:-.5,upper:false,shadow:true},
+  {id:'body',kind:'text',text:podium?'conquistou o {lugar} na escada {escada},\ncom garra, fair-play e espírito desportivo.':'participou na escada {escada} e terminou no {posicao} lugar,\ncom {jogos} jogo(s) disputado(s). Obrigado pela garra e pelo fair-play!',x:57,y:56,w:64,size:13.5,color:'#d6e0ff',font:text,bold:false,italic:false,align:'center',ls:0,upper:false,shadow:false},
+  {id:'photo',kind:'photo',x:20,y:43,w:22},
+  {id:'place',kind:'place',x:20,y:77,w:24},
+  {id:'date',kind:'text',text:'{escola}\n{data}',x:46,y:84,w:30,size:10.5,color:'#adbdf4',font:text,bold:true,italic:false,align:'center',ls:.3,upper:false,shadow:false},
+  {id:'sign',kind:'text',text:'_________________________\nA Organização',x:74,y:84,w:28,size:10.5,color:'#d6e0ff',font:text,bold:true,italic:false,align:'center',ls:.3,upper:false,shadow:false}
+ ];
+}
 function certDefaultElements(t){
  const podium=t!=='part',display='"Bricolage Grotesque", "Arial Black", sans-serif',text='Figtree, Arial, sans-serif',ink='#16161b',soft='#55545b';
  return [
@@ -3006,12 +3022,16 @@ function certDegraus(t){
  const forma={1:'M42 70V28a18 18 0 0 1 36 0v42z',2:'M2 70V36a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v34z',3:'M82 70V46a6 6 0 0 1 6-6h4a26 26 0 0 1 26 26v4z'},n={1:[60,48],2:[20,56],3:[97,63]};
  return `<svg viewBox="0 0 120 70" aria-hidden="true">${['2','1','3'].map(k=>`<path d="${forma[k]}" fill="${k===t?ink:'#fff'}" ${k===t?'':'opacity=".55"'}/><text x="${n[k][0]}" y="${n[k][1]}" ${f} font-size="${k===t?25:18}" fill="${k===t?'#fff':ink}" ${k===t?'':'opacity=".6"'}>${k}</text>`).join('')}</svg>`;
 }
+/* Quem tinha o desenho antigo da plataforma sem lhe mexer passa para o novo; o que foi alterado à mão fica igual. */
+function certAtualizar(d){
+ for(const [t] of CERT_TYPES){const y=d.types[t];if(!y||y.look||y.bg||Object.keys(y).some(k=>k!=='bg'&&k!=='els')||!Array.isArray(y.els))continue;if(JSON.stringify(y.els)===JSON.stringify(certElementosAntigos(t)))d.types[t]={bg:'',look:'m',els:certDefaultElements(t)}}
+}
 function certDefaultDesign(){const types={};for(const [t] of CERT_TYPES)types[t]={bg:'',look:'m',els:certDefaultElements(t)};return {v:2,types,logos:[],useBrandLogos:true}}
 function certClone(v){return JSON.parse(JSON.stringify(v))}
 function certNormalize(d){
  const base=certDefaultDesign();if(!d||typeof d!=='object'||!d.types)return base;
  for(const [t] of CERT_TYPES){const x=d.types[t];if(!x||!Array.isArray(x.els))d.types[t]=base.types[t];else if(typeof x.bg!=='string')x.bg=''}
- if(!Array.isArray(d.logos))d.logos=[];if(typeof d.useBrandLogos!=='boolean')d.useBrandLogos=true;d.v=2;return d;
+ if(!Array.isArray(d.logos))d.logos=[];if(typeof d.useBrandLogos!=='boolean')d.useBrandLogos=true;certAtualizar(d);d.v=2;return d;
 }
 /* Desenhos antigos guardados só neste computador: as imagens embutidas passam para a nuvem */
 async function certMigrateLocal(d){
@@ -3662,7 +3682,7 @@ function medText(id,text,o){
  const pt=o.mm/MED_PT_MM,el={id,kind:'text',text,x:medP(o.cx),w:o.w,size:Math.round(pt*10)/10,font:MED_FONT,weight:o.weight||800,italic:!!o.italic,upper:!!o.upper,ls:Math.round((o.ls||0)/MED_PT_MM*10)/10,align:'center',curve:o.curve||'none',radius:o.radius||0,fx:o.fx||'3d',pal:o.pal||'metal',color:o.color||'#ffffff',depth:o.depth??6,outline:o.outline??6,glow:!!o.glow,shadow:o.shadow!==false};
  el.y=medP(medTextCenter(o.base,o.mm,el.curve,el.radius,el.w));return el;
 }
-function medDefaultElements(t){
+function medElementosAntigos(t){
  const common=[
   {id:'ribbon',kind:'ribbon',x:50,y:medP(46.1),w:medP(52),h:medP(13.2),color:'#1630a8'},
   medText('title1','GAME, SET',{mm:6.4,weight:900,italic:true,ls:.15,cx:35,base:45.7,w:58.6,curve:'bottom',radius:150,pal:'gold',depth:6.6,outline:5.9}),
@@ -3687,14 +3707,45 @@ function medDefaultElements(t){
   ...common
  ];
 }
-function medDefaultDesign(){const types={};for(const [t] of MED_TYPES)types[t]={bg:'',rim:true,els:medDefaultElements(t)};return {v:2,types,logos:[],logoSource:'brand'}}
+/* Medalha em blocos lisos (look 'm'), em milímetros: aro escuro, disco com a cor do lugar e o número dentro da forma do seu degrau. */
+const MED_NOVA='"Bricolage Grotesque", "Arial Black", sans-serif';
+function medDefaultElements(t){
+ const tinta='#16161b',x=(id,text,o)=>medText(id,text,{weight:800,fx:'flat',shadow:false,color:tinta,cx:35,...o});
+ const f=(id,text,o)=>({...x(id,text,o),font:MED_NOVA}),aros=[
+  f('ringTop','{torneio}',{mm:3.7,ls:.1,upper:true,base:4.3,w:78,curve:'top',radius:30.7,color:'#ffffff'}),
+  f('ringBottom','{periodo}',{mm:3.7,ls:.1,upper:true,base:68,w:66,curve:'bottom',radius:33,color:'#ffffff'})],
+ fim=[{id:'ribbon',kind:'ribbon',x:50,y:medP(48.2),w:medP(59),h:medP(10),color:'#3360ff'},
+  f('title1','Game, Set & Match!',{mm:6.1,ls:-.12,base:50.2,w:76,color:'#ffffff'}),
+  {id:'logos',kind:'logos',x:50,y:medP(57.8),w:44,h:medP(5)}];
+ if(!medIsPodium(t))return [...aros,{id:'ball',kind:'ball',x:50,y:medP(22.6),w:medP(20)},f('partTitle','Participação',{mm:8,ls:-.25,base:40.6,w:74}),...fim];
+ return [...aros,f('number','{numero}',{mm:37,ls:0,cx:29,base:40.4,w:34}),
+  {id:'ball',kind:'ball',x:medP(51),y:medP(22.6),w:medP(12.6)},f('lugar','lugar',{mm:6.6,ls:-.2,cx:51,base:39.4,w:23}),...fim];
+}
+/* Quem guardou medalhas sem mexer no desenho da plataforma passa também para o novo; o que foi alterado à mão fica igual. */
+function medAtualizar(d){
+ for(const [t] of MED_TYPES){const y=d.types[t];if(!y||y.look||y.bg||!Array.isArray(y.els))continue;if(JSON.stringify(y.els)===JSON.stringify(medElementosAntigos(t)))d.types[t]={bg:'',rim:true,look:'m',els:medDefaultElements(t)}}
+}
+function medMosaico(t,soAro,semLogos){
+ const c=certCor(t)[0],aro='<circle cx="35" cy="35" r="31.8" fill="none" stroke="#16161b" stroke-width="6.6"/>',u=medId('q');
+ if(soAro)return `<svg viewBox="0 0 70 70" aria-hidden="true">${aro}</svg>`;
+ const forma={1:'M17 60V25.5a12 12 0 0 1 24 0V60z',2:'M17 60V19a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v41z',3:'M17 60V18a4 4 0 0 1 4-4h9.5A10.5 10.5 0 0 1 41 24.5V60z'}[t]||'';
+ return `<svg viewBox="0 0 70 70" aria-hidden="true"><defs><clipPath id="${u}"><circle cx="35" cy="35" r="29"/></clipPath></defs><circle cx="35" cy="35" r="29.2" fill="${c}"/>
+ <g clip-path="url(#${u})"><g fill="#fff" opacity=".28"><circle cx="${t==='part'?12:61}" cy="${t==='part'?18:36}" r="11"/>${t==='part'?'<rect x="50" y="9" width="13" height="13" rx="3.6" transform="rotate(-8 56 15)"/>':''}</g><path d="${forma}" fill="#fff"/><rect y="48" width="70" height="22" fill="${c}"/>
+ ${semLogos?'<g transform="translate(24.4 55.3) scale(.52)"><rect width="9" height="9" rx="2.4" fill="#ff5d47" stroke="#fff" stroke-width="1"/><circle cx="15.5" cy="4.5" r="4.5" fill="#ffb21e" stroke="#fff" stroke-width="1"/><path d="M22 9V7a7 7 0 0 1 7-7h2v9z" fill="#13a46d" stroke="#fff" stroke-width="1"/><path d="M33 9V4.5a4.5 4.5 0 0 1 9 0V9z" fill="#3360ff" stroke="#fff" stroke-width="1"/></g>':''}</g>${aro}</svg>`;
+}
+function medBolaLisa(t){
+ const c=t==='1'?'#ffffff':'#ffb21e',u=medId('l');
+ return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><clipPath id="${u}"><circle cx="50" cy="50" r="50"/></clipPath></defs><circle cx="50" cy="50" r="50" fill="${c}"/><g clip-path="url(#${u})" fill="none" stroke="#16161b" stroke-width="7"><path d="M10-4a68 68 0 0 1 0 108M90-4a68 68 0 0 0 0 108" transform="rotate(-8 50 50)"/></g></svg>`;
+}
+function medEtiqueta(el){const W=el.w/100*MED_MM,H=(el.h||14)/100*MED_MM;return `<svg viewBox="0 0 ${medF(W)} ${medF(H)}" preserveAspectRatio="none" aria-hidden="true"><rect width="${medF(W)}" height="${medF(H)}" rx="${medF(Math.min(2.8,H/3))}" fill="${esc(el.color||'#3360ff')}"/></svg>`}
+function medDefaultDesign(){const types={};for(const [t] of MED_TYPES)types[t]={bg:'',rim:true,look:'m',els:medDefaultElements(t)};return {v:2,types,logos:[],logoSource:'brand'}}
 function medNormalize(d){
  const base=medDefaultDesign();if(!d||typeof d!=='object'||!d.types)return base;
  for(const [t] of MED_TYPES){const x=d.types[t];if(!x||!Array.isArray(x.els))d.types[t]=base.types[t];else{if(typeof x.bg!=='string')x.bg='';if(typeof x.rim!=='boolean')x.rim=true}}
  if(!Array.isArray(d.logos))d.logos=[];if(!['brand','none'].includes(d.logoSource))d.logoSource='brand';
  /* v1 → v2: sai o «Parceiro paga medalhas» que vinha no desenho da plataforma e os logótipos voltam ao tamanho normal */
  if((d.v||1)<2)for(const [t] of MED_TYPES){const x=d.types[t];if(!x||t==='part')continue;x.els=x.els.filter(e=>!(e.id==='partner'&&e.text==='PARCEIRO PAGA MEDALHAS'));const lg=x.els.find(e=>e.id==='logos');if(lg&&lg.y===medP(56.1)&&lg.h===medP(3.7)){lg.y=medP(57.2);lg.h=medP(4.4)}}
- d.v=2;return d;
+ medAtualizar(d);d.v=2;return d;
 }
 async function medMigrateLocal(d){
  const fix=async v=>typeof v==='string'&&v.startsWith('data:image/')?await medStoreImage(v):v;
@@ -3842,8 +3893,8 @@ function medLogos(design){if(design.logos.length)return design.logos.map(certSrc
 /* ---------- Desenho de uma medalha ---------- */
 function medPageHtml(design,t,row,opts={}){
  const type=design.types[t],values=medValues(row,opts,t),a=medAccent(t),bg=certSrc(type.bg);
- let html=`<div class="med-page" data-type="${t}" style="--ring:${a.hi};--ring-lo:${a.lo}">`;
- html+=bg?`<img class="med-bg" src="${esc(bg)}" alt="">${type.rim!==false?`<div class="med-bg">${medAutoBg(t,true)}</div>`:''}`:`<div class="med-bg">${medAutoBg(t)}</div>`;
+ let html=`<div class="med-page${type.look==='m'?' med-m':''}" data-type="${t}" style="--ring:${a.hi};--ring-lo:${a.lo}">`;
+ html+=bg?`<img class="med-bg" src="${esc(bg)}" alt="">${type.rim!==false?`<div class="med-bg">${type.look==='m'?medMosaico(t,true):medAutoBg(t,true)}</div>`:''}`:`<div class="med-bg">${type.look==='m'?medMosaico(t,false,!opts.editor&&!medLogos(design).length):medAutoBg(t)}</div>`;
  if(!opts.blank)type.els.forEach(el=>{html+=medElementHtml(el,t,row,values,design,opts)});
  return html+'</div>';
 }
@@ -3851,12 +3902,12 @@ function medElementHtml(el,t,row,values,design,opts){
  const sel=opts.editor&&medSelIds().includes(el.id)?(medState.multi.length>1&&medState.sel===el.id?' sel sel-main':' sel'):'',grip=opts.editor?'<span class="cert-grip" data-grip></span>':'';
  const attrs=`class="cert-el med-el k-${el.kind}${sel}" data-el="${esc(el.id)}" style="left:${el.x}%;top:${el.y}%;width:${el.w}%;`;
  if(el.kind==='text')return `<div ${attrs}">${medTextSvg(el,t,values)}${grip}</div>`;
- if(el.kind==='ball')return `<div ${attrs}">${medBallSvg(el.w/100*MED_MM)}${grip}</div>`;
- if(el.kind==='ribbon')return `<div ${attrs}height:${el.h||18}%">${medRibbonSvg(el)}${grip}</div>`;
+ if(el.kind==='ball')return `<div ${attrs}">${design.types[t].look==='m'?medBolaLisa(t):medBallSvg(el.w/100*MED_MM)}${grip}</div>`;
+ if(el.kind==='ribbon')return `<div ${attrs}height:${el.h||18}%">${design.types[t].look==='m'?medEtiqueta(el):medRibbonSvg(el)}${grip}</div>`;
  if(el.kind==='image')return `<div ${attrs}"><img src="${esc(certSrc(el.src))}" alt="">${grip}</div>`;
  if(el.kind==='photo'){
   const photo=row?escadaPhoto(row.p.name,row.p.id):'';let h=0;for(const c of (values.nome||'?'))h=(h*31+c.codePointAt(0))>>>0;const hue=h%360;
-  return `<div ${attrs}"><span class="cert-photo">${photo?`<img src="${photo}" alt="">`:`<b style="${avaCor(values.nome||'?')}">${esc(escadaInitials(values.nome||'?'))}</b>`}</span>${grip}</div>`;
+  return `<div ${attrs}"><span class="cert-photo">${photo?`<img src="${photo}" alt="">`:`<b style="font-size:calc(var(--pt)*${medF(el.w*.72)});${avaCor(values.nome||'?')}">${esc(escadaInitials(values.nome||'?'))}</b>`}</span>${grip}</div>`;
  }
  if(el.kind==='logos'){const logos=medLogos(design);return `<div ${attrs}height:${el.h||6}%">${logos.length?logos.map(src=>`<img src="${esc(src)}" alt="">`).join(''):(opts.editor?'<em>Logótipos</em>':'')}${grip}</div>`}
  return '';
@@ -3885,7 +3936,7 @@ function medalsPanel(state){
    <div class="cert-canvas-box"><div class="cert-canvas-frame med-frame"><div id="med-editor" class="cert-editor med-editor" aria-label="Pré-visualização da medalha"></div></div><p class="cert-help">Arrasta para mover · puxa o canto azul para mudar o tamanho · Ctrl (ou Shift) + clique ou arrastar numa zona vazia seleciona vários · Ctrl+A seleciona todos · setas movem 0,5 % (Shift: 5 %) · Delete apaga.</p><p class="cert-status" id="med-status" role="status"></p></div>
    <aside class="cert-controls" aria-label="Propriedades do elemento"><h3>Elemento selecionado</h3><label class="field"><span>Elemento</span><select id="med-el-select"></select></label><div id="med-props"></div>
     <div class="cert-row-actions"><button type="button" id="med-copy-types" title="Copia o desenho desta medalha (fundo, posições, tamanhos, estilos e elementos) para as outras">Aplicar às outras medalhas</button><button type="button" class="danger-secondary" id="med-reset">Repor desenho da plataforma</button></div>
-    <div class="cert-checks"><label><input type="checkbox" id="med-rim">Aro metálico por cima do fundo escolhido</label></div>
+    <div class="cert-checks"><label><input type="checkbox" id="med-rim">Aro por cima do fundo escolhido</label></div>
    </aside>
   </div>
   <div class="cert-all"><div class="cert-all-head"><h3>As quatro medalhas</h3><p class="muted">Clica numa medalha para a editar. Qualquer alteração aparece aqui logo, e em todos os computadores com esta prova.</p></div><div class="cert-all-grid med-all-grid" id="med-all"></div></div>
@@ -3991,15 +4042,15 @@ async function bindMedals(state){
  $c('med-bg-file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{medSay('A preparar o fundo…');const ref=await medStoreImage(await certImage(f,1400,f.type==='image/png'?'image/png':'image/jpeg',.88));medChange(d=>{d.types[medState.type].bg=ref});medSay('Fundo aplicado à medalha '+medTypeOf()+'.')}catch(err){notice(err.message,true)}};
  $c('med-bg-remove').onclick=()=>medChange(d=>{d.types[medState.type].bg=''});
  const rim=$c('med-rim');rim.onchange=()=>medChange(d=>{d.types[medState.type].rim=rim.checked});
- $c('med-add-text').onclick=()=>{const id='t'+Date.now().toString(36);medChange(d=>{d.types[medState.type].els.push({id,kind:'text',text:'Novo texto',x:50,y:50,w:60,size:14,font:MED_FONT,weight:800,italic:false,upper:true,ls:1,align:'center',curve:'none',radius:0,fx:'3d',pal:'metal',color:'#ffffff',depth:6,outline:6,glow:false,shadow:true})});medSelect(id);medPaint()};
+ $c('med-add-text').onclick=()=>{const id='t'+Date.now().toString(36);medChange(d=>{d.types[medState.type].els.push({id,kind:'text',text:'Novo texto',x:50,y:50,w:60,size:14,font:MED_FONT,weight:800,italic:false,upper:true,ls:1,align:'center',curve:'none',radius:0,fx:'3d',pal:'metal',color:'#ffffff',depth:6,outline:6,glow:false,shadow:true,...(d.types[medState.type].look==='m'?{fx:'flat',color:'#16161b',font:MED_NOVA,upper:false,ls:0,shadow:false}:{})})});medSelect(id);medPaint()};
  $c('med-add-image').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const src=await medStoreImage(await certImage(f,900,f.type==='image/png'?'image/png':'image/jpeg',.88));const id='i'+Date.now().toString(36);medChange(d=>{d.types[medState.type].els.push({id,kind:'image',src,x:50,y:50,w:24})});medSelect(id);medPaint()}catch(err){notice(err.message,true)}};
  $c('med-add-ball').onclick=()=>{const els=medState.design.types[medState.type].els;const id=els.some(e=>e.id==='ball')?'ball'+Date.now().toString(36):'ball';medChange(d=>{d.types[medState.type].els.push({id,kind:'ball',x:50,y:50,w:17})});medSelect(id);medPaint()};
- $c('med-add-ribbon').onclick=()=>medAddUnique('ribbon',{kind:'ribbon',x:50,y:65.9,w:74.3,h:18.9,color:'#1630a8'});
+ $c('med-add-ribbon').onclick=()=>medAddUnique('ribbon',{kind:'ribbon',x:50,y:65.9,w:74.3,h:18.9,color:medState.design.types[medState.type].look==='m'?'#3360ff':'#1630a8'});
  $c('med-add-photo').onclick=()=>medAddUnique('photo',{kind:'photo',x:50,y:40,w:30});
  $c('med-undo').onclick=medUndo;$c('med-redo').onclick=medRedo;
  $c('med-el-select').onchange=e=>{medSelect(e.target.value||null);medPaint()};
  $c('med-copy-types').onclick=()=>{
-  medChange(d=>{const from=medState.type,src=d.types[from];for(const [t] of MED_TYPES){if(t===from)continue;const dst=d.types[t];dst.bg=src.bg;dst.rim=src.rim;
+  medChange(d=>{const from=medState.type,src=d.types[from];for(const [t] of MED_TYPES){if(t===from)continue;const dst=d.types[t];dst.bg=src.bg;dst.rim=src.rim;if(src.look)dst.look=src.look;else delete dst.look;
    if(medIsPodium(t)===medIsPodium(from)){const keep=new Map(dst.els.filter(e=>MED_HERO.includes(e.id)).map(e=>[e.id,{x:e.x,y:e.y,w:e.w}]));dst.els=src.els.map(el=>{const c=certClone(el);if(keep.has(c.id))Object.assign(c,keep.get(c.id));return c});continue}
    /* Entre pódio e participação: copia tudo menos as peças do centro (número, bola, LUGAR / PARTICIPAÇÃO), que ficam as de cada medalha */
    const own=dst.els.filter(e=>MED_HERO.includes(e.id)),at=Math.max(0,src.els.findIndex(e=>MED_HERO.includes(e.id))),rest=src.els.filter(e=>!MED_HERO.includes(e.id)).map(certClone);
@@ -4007,7 +4058,7 @@ async function bindMedals(state){
   medSay('As quatro medalhas foram atualizadas com este desenho. Cada uma mantém o seu número (ou «Participação») e a sua bola.');
   document.getElementById('med-all')?.classList.add('cert-flash');setTimeout(()=>document.getElementById('med-all')?.classList.remove('cert-flash'),1200);
  };
- $c('med-reset').onclick=()=>{if(!confirm('Repor o desenho da plataforma na medalha '+medTypeOf()+'? O fundo escolhido é retirado.'))return;medChange(d=>{d.types[medState.type]={bg:'',rim:true,els:medDefaultElements(medState.type)}});medSelect(null);medPaint();medPaintRim()};
+ $c('med-reset').onclick=()=>{if(!confirm('Repor o desenho da plataforma na medalha '+medTypeOf()+'? O fundo escolhido é retirado.'))return;medChange(d=>{d.types[medState.type]={bg:'',rim:true,look:'m',els:medDefaultElements(medState.type)}});medSelect(null);medPaint();medPaintRim()};
  /* Modelos (na nuvem, na conta) */
  const readModels=async()=>{try{const snap=await medCloud.models().get();return snap.exists?JSON.parse(snap.data().modelos||'[]'):[]}catch(e){return (await certStore.get('med-templates'))||[]}};
  const writeModels=async list=>{await certStore.set('med-templates',list);try{await medCloud.models().set({tipo:'medalhas-modelos',certDono:medState.owner,modelos:JSON.stringify(list),atualizado:new Date().toISOString()})}catch(e){medCloudFail(e)}};
