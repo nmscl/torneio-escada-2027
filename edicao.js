@@ -155,7 +155,10 @@
     aoEnviar(d, async function (v) {
       if (v.password !== v.repete) throw new Error('As duas passwords não são iguais.');
       var u = await Seguro.registar(v.username.trim(), v.username, v.password); await CL.aceitar(u.uid); d.close(); await fbClient.adminLogin(v.username, v.password);
-      Contas.mostrarEnderecos(function () { if (typeof profile !== 'undefined' && profile) { tab = 'ativacao'; render(); scrollTo(0, 0); } });
+      Contas.mostrarEnderecos(function abrir(n) {
+        /* a conta pode ainda estar a abrir quando a pessoa carrega logo em Continuar */
+        n = +n || 0; if (typeof profile !== 'undefined' && profile && !$('#workspace').hidden) { tab = 'ativacao'; render(); scrollTo(0, 0); } else if (n < 60) setTimeout(abrir, 250, n + 1);
+      });
     });
   }
   function esqueci() {
