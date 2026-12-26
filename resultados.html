@@ -1128,6 +1128,18 @@ html .screen-footer .logo-autor .cml-tinta { fill: var(--text); }
 .podium-2 .rank-number { height: clamp(39px, 6.2vh, 132px); }
 .podium-3 .rank-number { height: clamp(35px, 5.3vh, 112px); }
 .ladder-podium .podium-3 .rank-number, .ladder-podium .podium-2 .rank-number { padding-top: .16em; }
+
+/* Entrada do quadro pelo endereço */
+#entrar-tv { background: var(--deep); }
+#entrar-tv[hidden], #entrar-tv [hidden] { display: none; }
+#entrar-tv input[type=text], #entrar-tv input[type=password] { display: block; width: 100%; box-sizing: border-box; height: clamp(46px, 5vh, 84px); padding: 0 1em; font: inherit; color: var(--text); background: transparent; border: 2px solid var(--text-3); border-radius: 14px; }
+#entrar-tv input:focus { outline: 3px solid #3360ff; outline-offset: 2px; }
+#entrar-tv .tv-ver { font-weight: 500; }
+#entrar-tv .tv-ver input { width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px; }
+#entrar-tv button { display: block; width: 100%; min-height: clamp(46px, 5vh, 84px); margin-top: .8em; border: 0; border-radius: 999px; font: inherit; font-weight: 650; background: var(--btn); color: var(--btn-ink); cursor: pointer; }
+#entrar-tv #tv-voltar { background: transparent; color: var(--text); border: 2px solid var(--text-3); }
+#entrar-tv #tv-erro { min-height: 1.4em; margin: .6em 0 0; font-weight: 650; color: var(--text); }
+#entrar-tv .tv-marca svg { display: block; width: 64px; height: 64px; margin-bottom: 14px; }
 </style>
 </head>
 <body class="scoreboard-page">
@@ -2614,7 +2626,7 @@ function applyPageAccent(value) {
     if (!selected) {
       var placeholder = document.createElement('option');
       placeholder.value = '';
-      placeholder.textContent = options.length ? 'Seleciona uma prova' : 'A carregar as provas…';
+      placeholder.textContent = 'Seleciona uma prova';
       selector.append(placeholder);
     }
     var _iterator5 = _createForOfIteratorHelper(options),
@@ -2632,8 +2644,9 @@ function applyPageAccent(value) {
     } finally {
       _iterator5.f();
     }
+    if (!studentView) { var outra = document.createElement('option'); outra.value = '*'; outra.textContent = 'Abrir outra prova…'; selector.append(outra); }
     selector.value = selected;
-    selector.disabled = studentView || !options.length;
+    selector.disabled = studentView;
   }
   var fmt = function fmt(d) {
     return d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-PT') : '—';
@@ -2721,6 +2734,48 @@ function applyPageAccent(value) {
     }
     showError(error);
   }
+  /* Quadro aberto só pelo endereço: utilizador e password de quem criou a prova, e depois escolhe-se a prova.
+     Usa pedidos simples, sem mais bibliotecas, por causa das televisões antigas. A password não fica guardada. */
+  function pedidoTV(metodo, url, corpo, token, fim) {
+    var x = new XMLHttpRequest(); x.open(metodo, url); x.timeout = 20000;
+    if (corpo) x.setRequestHeader('Content-Type', 'application/json'); if (token) x.setRequestHeader('Authorization', 'Bearer ' + token);
+    x.onload = function () { var r = null; try { r = JSON.parse(x.responseText); } catch (e) {} fim(x.status, r); };
+    x.onerror = x.ontimeout = function () { fim(0, null); }; x.send(corpo ? JSON.stringify(corpo) : null);
+  }
+  function valorTV(v) {
+    if (!v) return null; if (v.mapValue) { var o = {}, f = v.mapValue.fields || {}; for (var k in f) o[k] = valorTV(f[k]); return o; }
+    return 'booleanValue' in v ? v.booleanValue : 'stringValue' in v ? v.stringValue : null;
+  }
+  function entrarTV() {
+    var caixa = $('entrar-tv');
+    if (!caixa) {
+      caixa = document.createElement('section'); caixa.id = 'entrar-tv'; caixa.className = 'setup-overlay';
+      caixa.innerHTML = '<form class="setup-card" novalidate><div class="tv-marca">' + (document.querySelector('.marca-tv') || { innerHTML: '' }).innerHTML + '</div><span class="setup-badge">Ecrã de resultados</span><h2>Entrar</h2><p>Usa o utilizador e a password da conta que criou a prova. Também podes abrir este ecrã a partir da Gestão, ou com o link ou o código QR da prova.</p><label for="tv-util">Utilizador</label><input id="tv-util" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"><label for="tv-pw">Password</label><input id="tv-pw" type="password" autocomplete="current-password"><label class="tv-ver"><input id="tv-ver" type="checkbox"> Mostrar a password</label><p id="tv-erro" role="alert"></p><button id="tv-entrar" type="submit">Entrar</button><button id="tv-voltar" type="button">Voltar ao quadro</button></form>';
+      document.body.appendChild(caixa); $('tv-ver').onchange = function () { $('tv-pw').type = $('tv-ver').checked ? 'text' : 'password'; };
+      $('tv-voltar').onclick = function () { caixa.hidden = true; };
+      caixa.querySelector('form').onsubmit = function (e) {
+        e.preventDefault(); var u = $('tv-util').value.replace(/^\s+|\s+$/g, '').toLowerCase(), pw = $('tv-pw').value, bt = $('tv-entrar');
+        var parar = function (m) { bt.disabled = false; $('tv-erro').textContent = m; };
+        $('tv-erro').textContent = ''; if (!u || !pw) return parar('Escreve o utilizador e a password.');
+        if (u.indexOf('@') < 0) u += '@contas.torneio-escada.invalid'; bt.disabled = true;
+        pedidoTV('POST', 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(firebaseConfig.apiKey), { email: u, password: pw, returnSecureToken: true }, '', function (s, r) {
+          if (!s) return parar('Sem ligação à Internet. Tenta novamente.');
+          if (s !== 200) return parar(/TOO_MANY/.test(r && r.error && r.error.message) ? 'Demasiadas tentativas seguidas. Espera alguns minutos e tenta novamente.' : /DISABLED/.test(r && r.error && r.error.message) ? 'Esta conta está desativada.' : 'Utilizador ou password incorretos.');
+          pedidoTV('GET', 'https://firestore.googleapis.com/v1/projects/' + firebaseConfig.projectId + '/databases/(default)/documents/administradores/' + encodeURIComponent(r.localId), null, r.idToken, function (s2, f) {
+            if (s2 !== 200) return parar(s2 ? 'Não foi possível ler as provas desta conta.' : 'Sem ligação à Internet. Tenta novamente.');
+            var ficha = valorTV({ mapValue: { fields: f.fields } }), provas = ficha.provas || {}, lista = [];
+            if (ficha.enabled === false || ficha.deleted || ficha.deleting) return parar('Esta conta está desativada.');
+            for (var id in provas) if (provas[id] && !provas[id].deleted) lista.push({ id: projectionId(r.localId, id), proof: id, owner: r.localId, school: '', title: provas[id].state && provas[id].state.settings && provas[id].state.settings.title || provas[id].title || 'Torneio Escada' });
+            if (!lista.length) return parar('Esta conta ainda não tem provas. Cria a primeira na Gestão.');
+            lista.sort(function (a, b) { return a.title.localeCompare(b.title, 'pt') || a.id.localeCompare(b.id); });
+            catalog = lista; $('tv-pw').value = ''; bt.disabled = false; caixa.hidden = true; clearError(); $('empty-state').hidden = true;
+            if (lista.length === 1) select(lista[0].id); else renderCatalog(true);
+          });
+        });
+      };
+    }
+    $('tv-erro').textContent = ''; $('tv-voltar').hidden = !(selected && state); caixa.hidden = false; try { $('tv-util').focus(); } catch (e) {}
+  }
   function loadCatalog() {
     var show = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : false;
     if (studentView) {
@@ -2728,7 +2783,7 @@ function applyPageAccent(value) {
       return;
     }
     if (!db) return;
-    if (!selected) showError(new Error('Abre os resultados a partir da Gestão ou com o link da prova.'));
+    if (!selected) entrarTV();
     return;
     if (stopCatalog) {
       renderCatalog(show);
@@ -2935,6 +2990,7 @@ function applyPageAccent(value) {
   }
   $('header-tournament-select').onchange = function () {
     var id = $('header-tournament-select').value;
+    if (id === '*') { $('header-tournament-select').value = selected; return entrarTV(); }
     if (!studentView && catalog.some(function (c) {
       return c.id === id;
     })) select(id);

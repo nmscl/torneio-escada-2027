@@ -140,7 +140,7 @@
   /* ---------- Endereços de acesso, no início da Visão geral ---------- */
   var ultimos = {};
   function linhaEndereco(nome, url, nota) { return '<div class="ed-endereco"><div><strong>' + nome + '</strong><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url.replace(/^https?:\/\//, '')) + '</a>' + (nota ? '<small class="muted">' + nota + '</small>' : '') + '</div><span><button type="button" class="secondary" data-ed="qr" data-nome="' + esc(nome) + '" data-link="' + esc(url) + '">QR</button><button type="button" class="secondary" data-ed="copiar-endereco" data-link="' + esc(url) + '">Copiar</button></span></div>'; }
-  function geraisHTML() { return linhaEndereco('Gestão', gestaoUrl(), 'Para o organizador, com o seu utilizador e password.') + linhaEndereco('Área do Atleta', new URL('aluno1.html', ESCADA_BASE()).href, 'Os alunos precisam do código da prova, dado pelo professor.') + '<p class="muted">O ecrã de resultados é próprio de cada prova. O endereço aparece na Visão geral, depois de entrares.</p>'; }
+  function geraisHTML() { return linhaEndereco('Gestão', gestaoUrl(), 'Para o organizador, com o seu utilizador e password.') + linhaEndereco('Área do Atleta', new URL('aluno1.html', ESCADA_BASE()).href, 'Os alunos precisam do código da prova, dado pelo professor.') + linhaEndereco('Quadro de classificações', new URL('resultados.html', ESCADA_BASE()).href, 'Pede o utilizador e a password do organizador. O link próprio de cada prova, que abre sem entrar, aparece na Visão geral.'); }
   /* aoFechar: depois de criar a conta, continua para a ativação */
   function mostrarEnderecos(aoFechar) {
     var d = document.createElement('dialog'); d.className = 'ed-condicoes ed-largo';
