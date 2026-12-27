@@ -1140,6 +1140,9 @@ html .screen-footer .logo-autor .cml-tinta { fill: var(--text); }
 #entrar-tv #tv-voltar { background: transparent; color: var(--text); border: 2px solid var(--text-3); }
 #entrar-tv #tv-erro { min-height: 1.4em; margin: .6em 0 0; font-weight: 650; color: var(--text); }
 #entrar-tv .tv-marca svg { display: block; width: 64px; height: 64px; margin-bottom: 14px; }
+
+/* Aberto pelos alunos: só a classificação geral */
+body.is-atleta .upcoming-panel, body.is-atleta .recent-strip, body.is-atleta .screen-controls, body.is-atleta .clock-block, body.is-atleta .header-center-info, body.is-atleta #tournament-state, body.is-atleta .summary-numbers, body.is-atleta .day-summary, body.is-atleta .award-stage { display: none !important; }
 </style>
 </head>
 <body class="scoreboard-page">
@@ -1920,6 +1923,8 @@ function applyPageAccent(value) {
   var lockedOwner = accessParams.get('gestor'),
     lockedProof = accessParams.get('prova');
   if (publicView) document.body.classList.add('is-public-proof');
+  var soGeral = studentView && !publicView;
+  if (soGeral) { document.body.classList.add('is-atleta'); document.body.classList.remove('is-day-summary'); document.body.classList.remove('is-award'); }
   var lockedId = studentView && lockedOwner && lockedProof ? projectionId(lockedOwner, lockedProof) : '';
   if (studentView) {
     document.body.classList.add('is-student-view');
@@ -2386,9 +2391,9 @@ function applyPageAccent(value) {
     renderGames();
     renderRecent();
     renderQrCode();
-    if (window.escadaAvisos) window.escadaAvisos(state.settings && state.settings.avisos);
-    if (window.escadaResumo) window.escadaResumo({ state: state, photos: tvPhotos, today: today, courtName: courtName, groupName: groupName, shortName: shortName, ranked: ranked, avatar: tvAvatar });
-    if (window.escadaEntrega) window.escadaEntrega({ state: state, photos: tvPhotos, groupName: groupName, shortName: shortName, ranked: ranked });
+    if (!soGeral && window.escadaAvisos) window.escadaAvisos(state.settings && state.settings.avisos);
+    if (!soGeral && window.escadaResumo) window.escadaResumo({ state: state, photos: tvPhotos, today: today, courtName: courtName, groupName: groupName, shortName: shortName, ranked: ranked, avatar: tvAvatar });
+    if (!soGeral && window.escadaEntrega) window.escadaEntrega({ state: state, photos: tvPhotos, groupName: groupName, shortName: shortName, ranked: ranked });
   }
   function setSchoolSportLogo(enabled) { $('school-sport-logo').hidden = enabled !== true; }
   function validate(value) {

@@ -150,7 +150,8 @@
     var a = await fbAccount(), eu = a.profile.uid, col = db.collection('alunos'), linha = b.colecoes.administradores[p.ownerId], enc = encodeURIComponent; if (!linha) throw new Error('O backup não tem os dados desta prova.');
     var lido = fbReadState(fbProfile(p.ownerId, linha), linha, docs, p.provaId), m = new Map(), id = crypto.randomUUID();
     lido.state.players.concat(lido.state.matches).forEach(function (x) { m.set(x.id, crypto.randomUUID()); });
-    var st = trocarIds(lido.state, m), antiga = (linha.provas || {})[p.provaId] || {}, meta = { title: st.settings.title, version: 0, createdAt: antiga.createdAt || new Date().toISOString(), state: { settings: st.settings, matches: [], courts: st.courts, audit: [], awards: [] } };
+    var st = trocarIds(lido.state, m); if (st.settings.qrCode) st.settings = Object.assign({}, st.settings, { qrCode: qrAlunos() }); /* o antigo abre a plataforma original */
+    var antiga = (linha.provas || {})[p.provaId] || {}, meta = { title: st.settings.title, version: 0, createdAt: antiga.createdAt || new Date().toISOString(), state: { settings: st.settings, matches: [], courts: st.courts, audit: [], awards: [] } };
     var tamanho = Object.assign({}, st); delete tamanho.players; delete tamanho.ladders;
     if (JSON.stringify(a.row.provas || {}).length + JSON.stringify(tamanho).length > 790000) throw new Error('Não há espaço nesta conta para mais esta prova.');
     await a.ref.update(new firebase.firestore.FieldPath('provas', id), fbClean(meta));
@@ -208,7 +209,7 @@
   /* ---------- Endereços de acesso, no início da Visão geral ---------- */
   var ultimos = {};
   function linhaEndereco(nome, url, nota) { return '<div class="ed-endereco"><div><strong>' + nome + '</strong><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url.replace(/^https?:\/\//, '')) + '</a>' + (nota ? '<small class="muted">' + nota + '</small>' : '') + '</div><span><button type="button" class="secondary" data-ed="qr" data-nome="' + esc(nome) + '" data-link="' + esc(url) + '">QR</button><button type="button" class="secondary" data-ed="copiar-endereco" data-link="' + esc(url) + '">Copiar</button></span></div>'; }
-  function geraisHTML() { return linhaEndereco('Gestão', gestaoUrl(), 'Para o organizador, com o seu utilizador e password.') + linhaEndereco('Área do Atleta', new URL('aluno', ESCADA_BASE()).href, 'Os alunos entram com o login e o PIN dados pelo professor.') + linhaEndereco('Quadro de classificações', new URL('resultados.html', ESCADA_BASE()).href, 'Pede o utilizador e a password do organizador. O link próprio de cada prova, que abre sem entrar, aparece na Visão geral.'); }
+  function geraisHTML() { return linhaEndereco('Gestão', gestaoUrl(), 'Para o organizador, com o seu utilizador e password.') + linhaEndereco('Área do Atleta', enderecoAlunos(), 'Os alunos entram com o login e o PIN dados pelo professor.') + linhaEndereco('Quadro de classificações', new URL('resultados.html', ESCADA_BASE()).href, 'Pede o utilizador e a password do organizador. O link próprio de cada prova, que abre sem entrar, aparece na Visão geral.'); }
   /* aoFechar: depois de criar a conta, continua para a ativação */
   function mostrarEnderecos(aoFechar) {
     var d = document.createElement('dialog'); d.className = 'ed-condicoes ed-largo';
@@ -220,13 +221,19 @@
     d.innerHTML = '<div class="form-body"><h2>' + esc(nome) + '</h2><img alt="QR Code de ' + esc(nome) + '" src="' + q.createDataURL(8, 32) + '"><p class="muted">' + esc(url) + '</p><div class="actions"><button type="button">Fechar</button></div></div>';
     d.querySelector('button').onclick = function () { d.close(); }; d.onclose = function () { d.remove(); }; document.body.append(d); d.showModal();
   }
+  function enderecoAlunos() { return new URL('aluno', ESCADA_BASE()).href; }
+  /* O mesmo QR em PNG, o formato que a prova guarda para o quadro de resultados */
+  function qrAlunos() {
+    var q = qrcode(0, 'M'), c = document.createElement('canvas'), x, l, i, j; q.addData(enderecoAlunos()); q.make(); l = q.getModuleCount(); c.width = c.height = (l + 8) * 10; x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000'; for (i = 0; i < l; i++) for (j = 0; j < l; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * 10, (i + 4) * 10, 10, 10); return c.toDataURL('image/png');
+  }
   function gestaoUrl() { return new URL('.', ESCADA_BASE()).href; }
   async function pintarEnderecos() {
     var k = selectedTournament || '', el = document.getElementById('ed-enderecos'); if (!el || ultimos[k]) return;
     var h = linhaEndereco('Gestão', gestaoUrl(), 'Entra com o teu utilizador e a tua password.');
     if (k) try {
       var t = fbTournamentTarget(k, profile.uid), r = new URL('resultados.html', ESCADA_BASE()); r.searchParams.set('gestor', t.ownerId); r.searchParams.set('prova', t.provaId);
-      h += linhaEndereco('Alunos', new URL('aluno', ESCADA_BASE()).href, 'Entram com o login e o PIN e vão direto à sua prova.') + linhaEndereco('Ecrã de resultados desta prova', r.href, 'Quem tiver este link vê os resultados sem entrar.');
+      h += linhaEndereco('Alunos', enderecoAlunos(), 'Entram com o login e o PIN e vão direto à sua prova.') + linhaEndereco('Ecrã de resultados desta prova', r.href, 'Quem tiver este link vê os resultados sem entrar.');
       ultimos[k] = h;
     } catch (e) { h += '<p class="muted">Não foi possível obter os endereços da prova. ' + esc(e.message) + '</p>'; }
     else h += '<p class="muted">Os endereços dos alunos e dos resultados aparecem aqui quando criares a primeira prova.</p>';
@@ -268,5 +275,5 @@
       if (b.dataset.ed === 'copia-total') { b.disabled = true; b.textContent = 'A preparar…'; try { var n = await descarregarTotal(); notice('Cópia total descarregada: ' + n + (n === 1 ? ' conta.' : ' contas.')); render(); } finally { b.disabled = false; b.textContent = 'Descarregar cópia total'; } }
     } catch (e) { notice(e.message, true); }
   });
-  window.Contas = { enderecos: enderecos, mostrarEnderecos: mostrarEnderecos, passarDados: passarDados, descarregar: descarregar, repor: repor, entradaAlunos: function () { setTimeout(pintarEntrada); return '<div class="ed-entrada" id="ed-entrada"></div>'; } };
+  window.Contas = { qrAlunos: qrAlunos, enderecos: enderecos, mostrarEnderecos: mostrarEnderecos, passarDados: passarDados, descarregar: descarregar, repor: repor, entradaAlunos: function () { setTimeout(pintarEntrada); return '<div class="ed-entrada" id="ed-entrada"></div>'; } };
 })();

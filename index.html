@@ -1849,7 +1849,7 @@ function validPageLogo(url){return /^data:image\/(?:png|jpeg|webp);base64,[A-Za-
 function validPageQRCode(value){return typeof value==='string'&&value.length<=120000&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)}
 function qrCodeEditorMarkup(value=''){
  const visible=validPageQRCode(value);
- return `<section class="qr-code-editor" data-qr-editor><h3>QR Code nos resultados</h3><p class="muted">Adiciona a imagem do QR Code que dá acesso à área dos alunos. Aparece por baixo dos próximos jogos com a mensagem «Lê o QR Code, desafia e regista o resultado».</p><label class="field"><span>Imagem do QR Code (PNG, JPEG ou WebP até 2 MB)</span><input type="file" data-qr-file accept="image/png,image/jpeg,image/webp"></label><div class="qr-code-editor-preview"><img class="qr-code-preview" data-qr-preview alt="Pré-visualização do QR Code" ${visible?'src="'+esc(value)+'"':'hidden'}><button type="button" class="secondary" data-qr-remove ${visible?'':'hidden'}>Remover QR Code</button></div><p class="muted" data-qr-status role="status">${visible?'QR Code atual. Seleciona outra imagem para o substituir.':'Nenhum QR Code adicionado.'}</p></section>`;
+ return `<section class="qr-code-editor" data-qr-editor><h3>QR Code nos resultados</h3><p class="muted">Adiciona a imagem do QR Code que dá acesso à área dos alunos. Aparece por baixo dos próximos jogos com a mensagem «Lê o QR Code, desafia e regista o resultado».</p><label class="field"><span>Imagem do QR Code (PNG, JPEG ou WebP até 2 MB)</span><input type="file" data-qr-file accept="image/png,image/jpeg,image/webp"></label><div class="qr-code-editor-preview"><img class="qr-code-preview" data-qr-preview alt="Pré-visualização do QR Code" ${visible?'src="'+esc(value)+'"':'hidden'}><button type="button" class="secondary" data-qr-app>Usar o QR Code desta aplicação</button><button type="button" class="secondary" data-qr-remove ${visible?'':'hidden'}>Remover QR Code</button></div><p class="muted" data-qr-status role="status">${visible?'QR Code atual. Seleciona outra imagem para o substituir.':'Nenhum QR Code adicionado.'}</p></section>`;
 }
 function readQRCodeImage(file){
  if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type))return Promise.reject(new Error('Seleciona uma imagem PNG, JPEG ou WebP para o QR Code.'));
@@ -1895,6 +1895,7 @@ function bindQRCodeEditor(container,initialValue=''){
    if(current!==revision)return;problem=error;update(error.message,true);
   });
  };
+ container.querySelector('[data-qr-app]').onclick=()=>{++revision;value=Contas.qrAlunos();problem=null;input.value='';pending=Promise.resolve();update('QR Code da Área do Atleta preparado. Guarda a prova para o mostrar nos resultados.')};
  remove.onclick=()=>{++revision;value='';problem=null;input.value='';pending=Promise.resolve();update('O QR Code será removido quando guardares a prova.')};
  modal?.addEventListener('close',()=>{cancelled=true;++revision},{once:true});
  return {async getValue(){
