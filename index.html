@@ -3016,16 +3016,70 @@ function certMosaico(t){
  <g transform="translate(115.8 184)"><rect width="9" height="9" rx="2.4" fill="#ff5d47"/><circle cx="15.5" cy="4.5" r="4.5" fill="#ffb21e"/><path d="M22 9V7a7 7 0 0 1 7-7h2v9z" fill="#13a46d"/><path d="M33 9V4.5a4.5 4.5 0 0 1 9 0V9z" fill="#3360ff"/></g></svg>`;
 }
 /* Pódio em formas lisas: o degrau do aluno fica escuro, os outros claros. */
-function certDegraus(t){
- const ink='#16161b',f='font-family="Bricolage Grotesque,Arial Black,sans-serif" font-weight="750" text-anchor="middle"';
- if(t==='part')return `<svg viewBox="0 0 120 70" aria-hidden="true"><rect x="10" y="44" width="28" height="26" rx="7" fill="#fff"/><rect x="42" y="28" width="28" height="42" rx="8" fill="#fff"/><path d="M74 70V22a14 14 0 0 1 28 0v48z" fill="${ink}"/><circle cx="56" cy="13" r="10" fill="#ffb21e"/></svg>`;
+function certDegraus(t,fundo){
+ const ink='#16161b',cor=certCor(t)[0],f='font-family="Bricolage Grotesque,Arial Black,sans-serif" font-weight="750" text-anchor="middle"';
+ if(t==='part')return `<svg viewBox="0 0 120 70" aria-hidden="true"><rect x="10" y="44" width="28" height="26" rx="7" fill="#fff"/><rect x="42" y="28" width="28" height="42" rx="8" fill="#fff"/><path d="M74 70V22a14 14 0 0 1 28 0v48z" fill="${fundo?cor:ink}"/><circle cx="56" cy="13" r="10" fill="#ffb21e"/></svg>`;
  const forma={1:'M42 70V28a18 18 0 0 1 36 0v42z',2:'M2 70V36a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v34z',3:'M82 70V46a6 6 0 0 1 6-6h4a26 26 0 0 1 26 26v4z'},n={1:[60,48],2:[20,56],3:[97,63]};
- return `<svg viewBox="0 0 120 70" aria-hidden="true">${['2','1','3'].map(k=>`<path d="${forma[k]}" fill="${k===t?ink:'#fff'}" ${k===t?'':'opacity=".55"'}/><text x="${n[k][0]}" y="${n[k][1]}" ${f} font-size="${k===t?25:18}" fill="${k===t?'#fff':ink}" ${k===t?'':'opacity=".6"'}>${k}</text>`).join('')}</svg>`;
+ return `<svg viewBox="0 0 120 70" aria-hidden="true">${['2','1','3'].map(k=>`<path d="${forma[k]}" fill="${k===t?(fundo?cor:ink):'#fff'}" ${k===t?'':`opacity="${fundo?.9:.55}"`}/><text x="${n[k][0]}" y="${n[k][1]}" ${f} font-size="${k===t?25:18}" fill="${k===t&&!fundo?'#fff':ink}" ${k===t?'':'opacity=".6"'}>${k}</text>`).join('')}</svg>`;
 }
-/* Quem tinha o desenho antigo da plataforma sem lhe mexer passa para o novo; o que foi alterado à mão fica igual. */
+/* Com imagem de fundo própria (look 'f') a imagem fica como está e o texto passa para blocos lisos por cima dela. */
+function certElementosFundo(t){
+ const n=new Map(certDefaultElements(t).map(e=>[e.id,e])),p=(id,x,y,w,o)=>Object.assign(n.get(id),{x,y,w},o||{});
+ return [p('logos',88,94,16,{h:7}),p('title',65,15,56,{size:16}),p('subtitle',65,30.5,56,{size:26}),p('intro',65,38.5,56,{size:12.5}),p('name',65,47.5,56,{size:44}),p('body',65,59.5,56,{size:14}),p('photo',18.5,36,22),p('place',18.5,76,23),p('date',49.5,76.2,25,{size:11.5,color:'#ffffff'}),p('sign',81,79,24,{size:11.5,color:'#16161b'})];
+}
+function certFolha(t){
+ const [c]=certCor(t);
+ return `<svg viewBox="0 0 297 210" preserveAspectRatio="none" aria-hidden="true"><rect x="100" y="20" width="183" height="23" rx="8" fill="${c}"/><rect x="100" y="47" width="183" height="93" rx="11" fill="#fff"/><rect x="100" y="150" width="94" height="32" rx="8" fill="#16161b" transform="translate(0 -6)"/><path d="M206 144h61a16 16 0 0 1 16 16v16h-77a8 8 0 0 1-8-8v-16a8 8 0 0 1 8-8z" fill="#fff"/></svg>`;
+}
+/* Veste o desenho com o aspeto novo. Ficam a imagem de fundo e as suas cores, os textos, os logótipos e o que foi acrescentado; o que tinha sido apagado não volta. */
+function certVestir(d,t,guardar){
+ const y=d.types[t],f=!!y.bg,novos=f?certElementosFundo(t):certDefaultElements(t),velhos=new Map(y.els.map(e=>[e.id,e])),ids=new Set(novos.map(e=>e.id)),dentro=e=>!f||e.x>33.7&&e.x<95.3&&e.y>22&&e.y<67;
+ const els=novos.filter(e=>velhos.has(e.id)).map(e=>e.kind==='text'?{...e,text:velhos.get(e.id).text}:e);
+ for(const e of y.els){if(ids.has(e.id)||e.kind==='glass')continue;const c=certClone(e);if(c.kind==='text'){if(/Unbounded/.test(c.font||''))c.font='"Bricolage Grotesque", "Arial Black", sans-serif';if(dentro(c)){c.color='#16161b';c.shadow=false}}els.push(c)}
+ const n={bg:y.bg,look:f?'f':'m',els};for(const k of CERT_BG_LOOK)if(f&&k in y)n[k]=y[k];
+ if(guardar){n.antes=certClone(y);delete n.antes.antes}else if(y.antes)n.antes=y.antes;
+ d.types[t]=n;
+}
+/* Tudo o que vinha com o desenho antigo passa para o novo. Se tinha sido alterado à mão, fica guardado em «antes», para se poder voltar atrás (look 'a'). */
 function certAtualizar(d){
- for(const [t] of CERT_TYPES){const y=d.types[t];if(!y||y.look||y.bg||Object.keys(y).some(k=>k!=='bg'&&k!=='els')||!Array.isArray(y.els))continue;if(JSON.stringify(y.els)===JSON.stringify(certElementosAntigos(t)))d.types[t]={bg:'',look:'m',els:certDefaultElements(t)}}
+ for(const [t] of CERT_TYPES){const y=d.types[t];
+  if(y.look==='m'&&y.bg)certVestir(d,t,true);
+  if(y.look)continue;
+  if(!y.bg&&JSON.stringify(y.els)===JSON.stringify(certElementosAntigos(t)))d.types[t]={bg:'',look:'m',els:certDefaultElements(t)};else certVestir(d,t,true)}
 }
+function certTrocarAspeto(){
+ const t=certState.type,y=certState.design.types[t];
+ if(y.look==='a'){certChange(d=>certVestir(d,t,true));certSay('Aspeto novo aplicado. A imagem de fundo é a mesma.')}
+ else if(y.antes){certChange(d=>{d.types[t]={...certClone(y.antes),look:y.antes.look==='m'?'a':y.antes.look||'a'}});certSay('Voltou o desenho anterior.')}
+ certSelect(null);certPaint();
+}
+function certBotaoAspeto(){const b=document.getElementById('cert-aspeto'),y=certState.design?.types[certState.type];if(!b||!y)return;b.hidden=y.look!=='a'&&!y.antes;b.textContent=y.look==='a'?'Usar o aspeto novo':'Voltar ao desenho anterior'}
+/* Nomes compridos encolhem para caber numa linha, em vez de saírem do bloco. */
+let certRegua=null;
+function certCabe(el,text,look){
+ const size=Number(el.size)||12;if(!/^[mf]$/.test(look||'')||!['name','title'].includes(el.id))return size;
+ certRegua=certRegua||document.createElement('canvas').getContext('2d');certRegua.font=(el.bold?800:400)+' 100px '+el.font;
+ const w=Math.max(...text.split('\n').map(l=>certRegua.measureText(l).width/100*size+l.length*Math.max(0,Number(el.ls)||0))),max=el.w/100*841.89*.98;
+ return w>max?Math.max(9,Math.floor(size*max/w*10)/10):size;
+}
+/* Logótipos brancos sem fundo não se viam no papel branco: aí a parte branca que toca na transparência passa a escura. */
+const certTintas=new Map();
+function certTinta(src,look){return look==='m'&&certTintas.get(src)||src}
+function certEscurecer(i){
+ const w=i.naturalWidth,h=i.naturalHeight;if(!w||!h||w*h>4e6)return '';
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(i,0,0);const im=x.getImageData(0,0,w,h),p=im.data,n=w*h;
+ const br=k=>p[k*4+3]>0&&Math.min(p[k*4],p[k*4+1],p[k*4+2])>190,viz=k=>[k%w?k-1:-1,(k+1)%w?k+1:-1,k-w,k+w].filter(j=>j>=0&&j<n),pilha=[],visto=new Uint8Array(n);let beira=0;
+ for(let k=0;k<n;k++){if(p[k*4+3]<128)continue;if(viz(k).some(j=>p[j*4+3]<128)){beira++;if(br(k)){visto[k]=1;pilha.push(k)}}}
+ if(!beira||pilha.length/beira<.5)return '';
+ while(pilha.length){const k=pilha.pop();for(const j of viz(k))if(!visto[j]&&br(j)){visto[j]=1;pilha.push(j)}}
+ for(let k=0;k<n;k++)if(visto[k]){p[k*4]=22;p[k*4+1]=22;p[k*4+2]=27}
+ x.putImageData(im,0,0);return c.toDataURL('image/png');
+}
+document.addEventListener('load',e=>{
+ const i=e.target;if(!(i instanceof HTMLImageElement)||!i.matches('.cert-m .k-logos img,.cert-m .k-image img,.med-m .k-logos img'))return;
+ if(!certTintas.has(i.src)){let r='';try{r=certEscurecer(i)}catch(x){}certTintas.set(i.src,r);if(r)certTintas.set(r,'')}
+ const r=certTintas.get(i.src);if(r)i.src=r;
+},true);
 function certDefaultDesign(){const types={};for(const [t] of CERT_TYPES)types[t]={bg:'',look:'m',els:certDefaultElements(t)};return {v:2,types,logos:[],useBrandLogos:true}}
 function certClone(v){return JSON.parse(JSON.stringify(v))}
 function certNormalize(d){
@@ -3036,7 +3090,7 @@ function certNormalize(d){
 /* Desenhos antigos guardados só neste computador: as imagens embutidas passam para a nuvem */
 async function certMigrateLocal(d){
  const fix=async v=>typeof v==='string'&&v.startsWith('data:image/')?await certStoreImage(v):v;
- for(const [t] of CERT_TYPES){d.types[t].bg=await fix(d.types[t].bg);for(const el of d.types[t].els)if(el.src)el.src=await fix(el.src)}
+ for(const [t] of CERT_TYPES)for(const y of [d.types[t],d.types[t].antes]){if(!y)continue;y.bg=await fix(y.bg);for(const el of y.els)if(el.src)el.src=await fix(el.src)}
  d.logos=await Promise.all(d.logos.map(fix));return d;
 }
 
@@ -3155,10 +3209,10 @@ function certAddGlass(){
 }
 function certPageHtml(design,t,row,opts={}){
  const type=design.types[t],values=certValues(row,opts,t),a=certAccent(t),bg=certSrc(type.bg),look=certBgLook(type);
- let html=`<div class="cert-page${type.look==='m'?' cert-m':''}" data-type="${t}" style="--ring:${a.hi};--ring-lo:${a.lo}${look.fade?';background:'+look.paper:''}">`;
- const mkLayer=()=>{const layer=bg?`<img class="cert-bg" src="${esc(bg)}" alt="">`:`<div class="cert-bg">${certUnique(type.look==='m'?certMosaico(t):certAutoBg(t))}</div>`;
+ let html=`<div class="cert-page${type.look==='m'?' cert-m':type.look==='f'?' cert-f':''}" data-type="${t}" style="--ring:${a.hi};--ring-lo:${a.lo}${look.fade?';background:'+look.paper:''}">`;
+ const mkLayer=()=>{const layer=bg?`<img class="cert-bg" src="${esc(bg)}" alt="">`:`<div class="cert-bg">${certUnique(/^[mf]$/.test(type.look||'')?certMosaico(t):certAutoBg(t))}</div>`;
   return look.tint||look.fade?`<div class="cert-bgbox"${look.fade?` style="opacity:${(100-look.fade)/100}"`:''}>${layer}${look.tint?`<i class="cert-tint" style="background:${look.tint};opacity:${look.amt/100};mix-blend-mode:${look.mode==='film'?'normal':'color'}"></i>`:''}</div>`:layer};
- html+=mkLayer();
+ html+=mkLayer();if(type.look==='f')html+=`<div class="cert-bg">${certFolha(t)}</div>`;
  const eo={...opts,bgLayer:mkLayer,paper:look.fade?look.paper:''};
  if(!opts.blank)type.els.forEach(el=>{html+=certElementHtml(el,t,row,values,design,eo)});
  else type.els.forEach(el=>{if(el.kind==='glass')html+=certElementHtml(el,t,row,values,design,eo)});
@@ -3169,22 +3223,22 @@ function certElementHtml(el,t,row,values,design,opts){
  const attrs=`class="cert-el k-${el.kind}${sel}" data-el="${esc(el.id)}" style="left:${el.x}%;top:${el.y}%;width:${el.w}%;`;
  if(el.kind==='text'){
   let text=certFill(el.text,values);if(el.upper)text=text.toUpperCase();
-  return `<div ${attrs}font-size:calc(var(--pt) * ${Number(el.size)||12});color:${esc(el.color||'#ffffff')};font-family:${esc(el.font||'Figtree, Arial, sans-serif')};font-weight:${el.bold?800:400};font-style:${el.italic?'italic':'normal'};text-align:${esc(el.align||'center')};letter-spacing:calc(var(--pt) * ${Number(el.ls)||0});${el.shadow?'text-shadow:0 calc(var(--pt) * 2) calc(var(--pt) * 8) rgba(0,0,0,.45);':''}">${esc(text)}${grip}</div>`;
+  return `<div ${attrs}font-size:calc(var(--pt) * ${certCabe(el,text,design.types[t].look)});color:${esc(el.color||'#ffffff')};font-family:${esc(el.font||'Figtree, Arial, sans-serif')};font-weight:${el.bold?800:400};font-style:${el.italic?'italic':'normal'};text-align:${esc(el.align||'center')};letter-spacing:calc(var(--pt) * ${(Number(el.ls)||0)*certCabe(el,text,design.types[t].look)/(Number(el.size)||12)});${el.shadow?'text-shadow:0 calc(var(--pt) * 2) calc(var(--pt) * 8) rgba(0,0,0,.45);':''}">${esc(text)}${grip}</div>`;
  }
  if(el.kind==='photo'){
   const photo=row?escadaPhoto(row.p.name,row.p.id):'';let h=0;for(const c of values.nome)h=(h*31+c.codePointAt(0))>>>0;const hue=h%360;
   return `<div ${attrs}"><span class="cert-photo">${photo?`<img src="${photo}" alt="">`:`<b style="${avaCor(values.nome||'?')}">${esc(escadaInitials(values.nome))}</b>`}</span><i class="cert-photo-badge">${t==='part'?'★':t}</i>${grip}</div>`;
  }
- if(el.kind==='place')return `<div ${attrs}">${certUnique(design.types[t].look==='m'?certDegraus(t):certPlace(t))}${t==='part'?'':`<em class="cert-place-label">${esc(values.lugar)}</em>`}${grip}</div>`;
+ if(el.kind==='place')return `<div ${attrs}">${certUnique(/^[mf]$/.test(design.types[t].look||'')?certDegraus(t,design.types[t].look==='f'):certPlace(t))}${t==='part'?'':`<em class="cert-place-label">${esc(values.lugar)}</em>`}${grip}</div>`;
  if(el.kind==='medal')return `<div ${attrs}">${certUnique(certMedal(t))}${grip}</div>`;
- if(el.kind==='image')return `<div ${attrs}"><img src="${esc(certSrc(el.src))}" alt="">${grip}</div>`;
+ if(el.kind==='image')return `<div ${attrs}"><img src="${esc(certTinta(certSrc(el.src),design.types[t].look))}" alt="">${grip}</div>`;
  if(el.kind==='glass'){const g=certGlassLook(el),pts=certGlassPoly(el);
   /* «Feixe»: nasce estreito atrás da foto (à esquerda) e vai abrindo até englobar o texto */
   const shape=g.soft?certGlassMask(el,g,pts):g.beam?`clip-path:polygon(${pts.map(p=>p[0]+'% '+p[1]+'%').join(',')})`:`border-radius:calc(var(--pt) * ${g.r})`;
   if(g.soft)g.line=false;
   const edge=g.beam&&g.line?`<svg class="cert-glass-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="rgba(255,255,255,.32)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`:'';
   return `<div ${attrs}height:${g.h}%"><span class="cert-glass${g.line&&!g.beam?' line':''}${g.soft?' soft':''}" style="${shape}"><span class="cert-glass-bg" style="${certGlassPos(el)};filter:blur(calc(var(--pt) * ${g.blur}))${opts.paper?';background:'+opts.paper:''}">${opts.bgLayer?opts.bgLayer():''}</span><i style="background:${g.color};opacity:${g.amt/100}"></i>${edge}</span>${grip}</div>`}
- if(el.kind==='logos'){const logos=certLogos(design);return `<div ${attrs}height:${el.h||10}%">${logos.length?logos.map(src=>`<img src="${esc(src)}" alt="">`).join(''):(opts.editor?'<em>Logótipos</em>':'')}${grip}</div>`}
+ if(el.kind==='logos'){const logos=certLogos(design).map(x=>certTinta(x,design.types[t].look));return `<div ${attrs}height:${el.h||10}%">${logos.length?logos.map(src=>`<img src="${esc(src)}" alt="">`).join(''):(opts.editor?'<em>Logótipos</em>':'')}${grip}</div>`}
  return '';
 }
 
@@ -3198,7 +3252,7 @@ function certificatesPanel(state){
   <div class="cert-typebar"><div><div class="muted" style="font-size:13px;font-weight:700;margin-bottom:6px">Certificado a editar</div><div class="cert-type-tabs" role="group" aria-label="Tipo de certificado">${typeTabs}</div></div><label class="field"><span>Pré-visualizar com</span><select id="cert-sample"></select></label></div>
   <div class="cert-toolbar">
    <label class="button-like">Escolher fundo<input type="file" id="cert-bg-file" accept="image/*"></label>
-   <button type="button" class="secondary" id="cert-bg-remove">Fundo da plataforma</button>
+   <button type="button" class="secondary" id="cert-bg-remove">Fundo da plataforma</button><button type="button" class="secondary" id="cert-aspeto" hidden></button>
    <button type="button" class="secondary" id="cert-add-text">Adicionar texto</button>
    <label class="button-like">Adicionar imagem<input type="file" id="cert-add-image" accept="image/*"></label>
    <button type="button" class="secondary" id="cert-add-photo">Foto do aluno</button>
@@ -3323,8 +3377,8 @@ async function bindCertificates(state){
  $c('cert-all').onclick=e=>{const card=e.target.closest('[data-cert-thumb]');if(card){selectType(card.dataset.certThumb);$c('cert-editor').scrollIntoView({behavior:'smooth',block:'center'})}};
  certState.pickSample=pick;
  /* Barra de ferramentas */
- $c('cert-bg-file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{certSay('A preparar o fundo…');const ref=await certStoreImage(await certImage(f,CERT_LIMIT_BG,'image/jpeg',.85));certChange(d=>{d.types[certState.type].bg=ref});certSay('Fundo aplicado ao certificado de '+certTypeLabel()+'.')}catch(err){notice(err.message,true)}};
- $c('cert-bg-remove').onclick=()=>certChange(d=>{d.types[certState.type].bg=''});
+ $c('cert-bg-file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{certSay('A preparar o fundo…');const ref=await certStoreImage(await certImage(f,CERT_LIMIT_BG,'image/jpeg',.85));certChange(d=>{const y=d.types[certState.type];y.bg=ref;if(y.look==='m')certVestir(d,certState.type)});certSay('Fundo aplicado ao certificado de '+certTypeLabel()+'.')}catch(err){notice(err.message,true)}};
+ $c('cert-bg-remove').onclick=()=>certChange(d=>{const y=d.types[certState.type];y.bg='';if(y.look==='f')certVestir(d,certState.type)});$c('cert-aspeto').onclick=certTrocarAspeto;
  /* Cor e transparência do fundo */
  const look=(fn,merge)=>{certChange(d=>fn(d.types[certState.type]),{merge:merge&&('bg-'+certState.type+'-'+merge),silent:true});certRepaintPage();certSyncBgBar()};
  $c('cert-bg-tint').oninput=e=>look(x=>{x.bgTint=e.target.value;if(!(Number(x.bgTintAmt)>0))x.bgTintAmt=70},'tint');
@@ -3346,7 +3400,7 @@ async function bindCertificates(state){
   certSay('Os quatro certificados foram atualizados com este desenho. Cada um mantém o seu título e o seu texto principal.');
   document.getElementById('cert-all')?.classList.add('cert-flash');setTimeout(()=>document.getElementById('cert-all')?.classList.remove('cert-flash'),1200);
  };
- $c('cert-reset').onclick=()=>{if(!confirm('Repor o desenho da plataforma no certificado de '+certTypeLabel()+'? O fundo escolhido é retirado.'))return;certChange(d=>{d.types[certState.type]={bg:'',look:'m',els:certDefaultElements(certState.type)}});certSelect(null);certPaint()};
+ $c('cert-reset').onclick=()=>{if(!confirm('Repor o desenho da plataforma no certificado de '+certTypeLabel()+'? A imagem de fundo fica.'))return;certChange(d=>{const y=d.types[certState.type],n={bg:y.bg,look:y.bg?'f':'m',els:y.bg?certElementosFundo(certState.type):certDefaultElements(certState.type)};for(const k of CERT_BG_LOOK)if(y.bg&&k in y)n[k]=y[k];d.types[certState.type]=n});certSelect(null);certPaint()};
  /* Modelos (na nuvem, na conta) */
  const readModels=async()=>{try{const snap=await certCloud.models().get();return snap.exists?JSON.parse(snap.data().modelos||'[]'):[]}catch(e){return (await certStore.get('templates'))||[]}};
  const writeModels=async list=>{await certStore.set('templates',list);try{await certCloud.models().set({tipo:'certificados-modelos',certDono:certState.owner,modelos:JSON.stringify(list),atualizado:new Date().toISOString()})}catch(e){certCloudFail(e)}};
@@ -3355,7 +3409,7 @@ async function bindCertificates(state){
  $c('cert-model-save').onclick=async()=>{const n=$c('cert-model-name').value.trim();if(!n)return notice('Escreve um nome para o modelo.',true);const list=await readModels();const i=list.findIndex(m=>m.name===n);const item={name:n,design:certClone(certState.design),saved:new Date().toISOString()};if(i>=0)list[i]=item;else list.push(item);await writeModels(list);await models();certSay('Modelo «'+n+'» guardado na tua conta.')};
  $c('cert-model-load').onclick=async()=>{const list=await models(),m=list[Number($c('cert-model-list').value)];if(!m)return notice('Escolhe um modelo.',true);const n=certNormalize(certClone(m.design));await certCloud.loadImages(certImageIds(n));certChange(d=>{d.types=n.types;d.logos=n.logos;d.useBrandLogos=n.useBrandLogos});certPaintLogos();certSay('Modelo «'+m.name+'» aplicado a esta prova.')};
  $c('cert-model-delete').onclick=async()=>{const list=await models(),i=Number($c('cert-model-list').value);if(!list[i])return notice('Escolhe um modelo.',true);if(!confirm('Apagar o modelo «'+list[i].name+'»?'))return;list.splice(i,1);await writeModels(list);await models()};
- $c('cert-export').onclick=()=>{const d=certClone(certState.design);const inline=v=>typeof v==='string'&&v.startsWith('img:')?certSrc(v):v;for(const [t] of CERT_TYPES){d.types[t].bg=inline(d.types[t].bg);for(const el of d.types[t].els)if(el.src)el.src=inline(el.src)}d.logos=d.logos.map(inline);const blob=new Blob([JSON.stringify({tipo:'escada-certificados',versao:2,design:d})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='certificados-'+String(s().settings.title||'escada').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+ $c('cert-export').onclick=()=>{const d=certClone(certState.design);const inline=v=>typeof v==='string'&&v.startsWith('img:')?certSrc(v):v;for(const [t] of CERT_TYPES){delete d.types[t].antes;d.types[t].bg=inline(d.types[t].bg);for(const el of d.types[t].els)if(el.src)el.src=inline(el.src)}d.logos=d.logos.map(inline);const blob=new Blob([JSON.stringify({tipo:'escada-certificados',versao:2,design:d})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='certificados-'+String(s().settings.title||'escada').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
  $c('cert-import').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const j=JSON.parse(await f.text());if(j?.tipo!=='escada-certificados'||!j.design?.types)throw new Error('Este ficheiro não é um desenho de certificados da Escada.');const n=await certMigrateLocal(certNormalize(j.design));certChange(d=>{d.types=n.types;d.logos=n.logos;d.useBrandLogos=n.useBrandLogos});certPaintLogos();certSay('Desenho importado.')}catch(err){notice(err.message||'Ficheiro inválido.',true)}};
  /* Emissão */
  const opts=()=>({date:$c('cert-emit-date').value,who:$c('cert-emit-who').value});
@@ -3402,7 +3456,7 @@ function certPaintThumbs(){
  box.querySelectorAll('.cert-thumb-page').forEach(certFitPt);
 }
 let certThumbTimer=0;function certPaintThumbsSoon(){clearTimeout(certThumbTimer);certThumbTimer=setTimeout(certPaintThumbs,250)}
-function certPaint(){
+function certPaint(){certBotaoAspeto();
  const editor=document.getElementById('cert-editor');if(!editor||!certState.design)return;
  const d=certState.design,t=certState.type;
  editor.toggleAttribute('data-multi',certState.multi.length>1);
@@ -3909,7 +3963,7 @@ function medElementHtml(el,t,row,values,design,opts){
   const photo=row?escadaPhoto(row.p.name,row.p.id):'';let h=0;for(const c of (values.nome||'?'))h=(h*31+c.codePointAt(0))>>>0;const hue=h%360;
   return `<div ${attrs}"><span class="cert-photo">${photo?`<img src="${photo}" alt="">`:`<b style="font-size:calc(var(--pt)*${medF(el.w*.72)});${avaCor(values.nome||'?')}">${esc(escadaInitials(values.nome||'?'))}</b>`}</span>${grip}</div>`;
  }
- if(el.kind==='logos'){const logos=medLogos(design);return `<div ${attrs}height:${el.h||6}%">${logos.length?logos.map(src=>`<img src="${esc(src)}" alt="">`).join(''):(opts.editor?'<em>Logótipos</em>':'')}${grip}</div>`}
+ if(el.kind==='logos'){const logos=medLogos(design).map(x=>certTinta(x,design.types[t].look));return `<div ${attrs}height:${el.h||6}%">${logos.length?logos.map(src=>`<img src="${esc(src)}" alt="">`).join(''):(opts.editor?'<em>Logótipos</em>':'')}${grip}</div>`}
  return '';
 }
 

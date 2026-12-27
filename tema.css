@@ -230,3 +230,7 @@ html .public-footer .logo-autor svg{height:16px}html .public-footer .logo-autor 
 .tile-podium>.tile-head{margin:0;padding:15px 18px;background:var(--grupo);color:var(--grupo-ink)}.tile-podium>.tile-head h2{color:inherit;font-size:21px}.tile-podium>.tile-head .badge{background:rgba(255,255,255,.92);color:#16161b}
 .tile-podium .mini-podium{padding-top:22px}.tile-podium .mini-podium .p1 b{height:118px}.tile-podium .mini-podium .p2 b{height:84px}.tile-podium .mini-podium .p3 b{height:60px}
 .med-page.med-m .med-el.k-logos em{color:#16161b}.med-m .cert-photo{border-color:#fff;box-shadow:none}.med-m .cert-photo b{font-family:"Bricolage Grotesque","Arial Black",sans-serif;font-weight:750;color:inherit}
+.cert-f .cert-photo{border-color:#fff;box-shadow:none}.cert-f .cert-photo b{font-family:"Bricolage Grotesque","Arial Black",sans-serif;font-weight:750;color:inherit}
+.cert-f .cert-photo-badge{background:#16161b;color:#fff;border:calc(var(--pt)*2.5) solid #fff;box-shadow:none;font-family:"Bricolage Grotesque","Arial Black",sans-serif;font-weight:750}
+.cert-page.cert-f .cert-el.k-place em.cert-place-label{width:max-content;margin:calc(var(--pt)*7) auto 0;padding:calc(var(--pt)*4) calc(var(--pt)*11);border-radius:calc(var(--pt)*9);background:#16161b;color:#fff;font-family:"Bricolage Grotesque","Arial Black",sans-serif;font-weight:750;text-shadow:none;letter-spacing:-.02em;text-transform:none}
+.cert-f .cert-el.k-logos img{box-shadow:none;padding:0;border-radius:0}
