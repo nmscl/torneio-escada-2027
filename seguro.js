@@ -70,11 +70,13 @@
   /* ---------- Entrada só com login e PIN ----------
      O mesmo login pode existir em provas de clientes diferentes. Cada aluno ocupa um lugar «login + número» em acessos, que só se
      lê conhecendo o login e não diz de que prova é. O PIN confirma qual dos alunos é. O aluno guarda em «entrada» o lugar que tem. */
-  var LUGARES = 10, lugar = function (cc, n) { return hex('entrada|' + String(cc).trim() + '|' + n); }, aIndexar = new Set();
+  var LUGARES = 10, lugar = function (cc, n) { return hex('entrada|' + String(cc).trim() + '|' + n); }, aIndexar = new Map();
   var porIndexar = function (r) { return r.cc !== undefined && r.uid && r.status !== 'disqualified' && !(r.entrada && r.entrada.cc === String(r.cc) && r.entrada.uid === r.uid); };
   async function indexar(dono, prova, linhas) {
-    var k = dono + '|' + prova, fila = []; if (aIndexar.has(k)) return; linhas.forEach(function (r, id) { if (porIndexar(r)) fila.push(id); }); if (!fila.length) return;
-    aIndexar.add(k);
+    var k = dono + '|' + prova, fila = []; linhas.forEach(function (r, id) { if (porIndexar(r)) fila.push(id); }); if (!fila.length) return;
+    /* Uma de cada vez por prova. Quem chega a meio espera e trata dos seus: podem ser alunos que a outra ainda não viu. */
+    while (aIndexar.has(k)) await aIndexar.get(k);
+    var livre; aIndexar.set(k, new Promise(function (r) { livre = r; }));
     try {
       var grupo = await hex('grupo|' + prova), ac = raiz('acessos');
       /* Vários por operação, para os ecrãs abertos não voltarem a ler a prova por cada aluno. */
@@ -89,7 +91,7 @@
         por.forEach(function (x) { var velho = x[1].entrada && x[1].entrada.s; if (velho && !ocupados.has(velho)) tx.delete(ac.doc(velho)); });
         por.forEach(function (x) { tx.set(ac.doc(x[2]), { ownerId: dono, grupo: grupo, email: x[3], em: Date.now() }); tx.update(x[0].ref, { entrada: { s: x[2], cc: String(x[1].cc), uid: x[1].uid } }); });
       }); }
-    } finally { aIndexar.delete(k); }
+    } finally { aIndexar.delete(k); livre(); }
   }
   async function indexarConta(dono) {
     var por = new Map(); (await col().where('ownerId', '==', dono).get()).docs.forEach(function (d) { var r = d.data(); if (r.tipo && r.tipo !== 'aluno' || !r.provaId) return; if (!por.has(r.provaId)) por.set(r.provaId, new Map()); por.get(r.provaId).set(d.id, r); });

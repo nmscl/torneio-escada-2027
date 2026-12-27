@@ -197,9 +197,9 @@
   async function pintarEntrada() {
     if (!document.getElementById('ed-entrada') || !selectedTournament) return;
     try {
-      var t = fbTournamentTarget(selectedTournament, profile.uid), c = await Seguro.codigoProva(t.ownerId, t.provaId), el = document.getElementById('ed-entrada'); if (!el) return;
+      var t = fbTournamentTarget(selectedTournament, profile.uid), el = document.getElementById('ed-entrada'); if (!el) return;
       var web = window.ESCADA_WEB || (/^https?:$/.test(location.protocol) && location.hostname !== 'app.escada.invalid' ? location.href : '');
-      var link = web ? new URL('aluno1.html?p=' + c, web).href : '';
+      var link = web ? new URL('aluno', web).href : '';
       el.innerHTML = '<div><strong>Entrada dos alunos</strong><p class="muted">Entram na Área do Atleta com o login e o PIN e vão direto à prova em que estão inscritos.</p></div>' + (link ? '<button type="button" class="secondary" data-ed="link-alunos" data-link="' + esc(link) + '">Copiar link</button>' : '');
       await pintarEmFalta(t.ownerId, t.provaId);
     } catch (e) { var x = document.getElementById('ed-entrada'); if (x) x.innerHTML = '<p class="muted">Não foi possível obter o link dos alunos. ' + esc(e.message) + '</p>'; }
@@ -208,7 +208,7 @@
   /* ---------- Endereços de acesso, no início da Visão geral ---------- */
   var ultimos = {};
   function linhaEndereco(nome, url, nota) { return '<div class="ed-endereco"><div><strong>' + nome + '</strong><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url.replace(/^https?:\/\//, '')) + '</a>' + (nota ? '<small class="muted">' + nota + '</small>' : '') + '</div><span><button type="button" class="secondary" data-ed="qr" data-nome="' + esc(nome) + '" data-link="' + esc(url) + '">QR</button><button type="button" class="secondary" data-ed="copiar-endereco" data-link="' + esc(url) + '">Copiar</button></span></div>'; }
-  function geraisHTML() { return linhaEndereco('Gestão', gestaoUrl(), 'Para o organizador, com o seu utilizador e password.') + linhaEndereco('Área do Atleta', new URL('aluno1.html', ESCADA_BASE()).href, 'Os alunos entram com o login e o PIN dados pelo professor.') + linhaEndereco('Quadro de classificações', new URL('resultados.html', ESCADA_BASE()).href, 'Pede o utilizador e a password do organizador. O link próprio de cada prova, que abre sem entrar, aparece na Visão geral.'); }
+  function geraisHTML() { return linhaEndereco('Gestão', gestaoUrl(), 'Para o organizador, com o seu utilizador e password.') + linhaEndereco('Área do Atleta', new URL('aluno', ESCADA_BASE()).href, 'Os alunos entram com o login e o PIN dados pelo professor.') + linhaEndereco('Quadro de classificações', new URL('resultados.html', ESCADA_BASE()).href, 'Pede o utilizador e a password do organizador. O link próprio de cada prova, que abre sem entrar, aparece na Visão geral.'); }
   /* aoFechar: depois de criar a conta, continua para a ativação */
   function mostrarEnderecos(aoFechar) {
     var d = document.createElement('dialog'); d.className = 'ed-condicoes ed-largo';
@@ -225,8 +225,8 @@
     var k = selectedTournament || '', el = document.getElementById('ed-enderecos'); if (!el || ultimos[k]) return;
     var h = linhaEndereco('Gestão', gestaoUrl(), 'Entra com o teu utilizador e a tua password.');
     if (k) try {
-      var t = fbTournamentTarget(k, profile.uid), c = await Seguro.codigoProva(t.ownerId, t.provaId), r = new URL('resultados.html', ESCADA_BASE()); r.searchParams.set('gestor', t.ownerId); r.searchParams.set('prova', t.provaId);
-      h += linhaEndereco('Alunos desta prova', new URL('aluno1.html?p=' + c, ESCADA_BASE()).href, 'Entram com o login e o PIN.') + linhaEndereco('Ecrã de resultados desta prova', r.href, 'Quem tiver este link vê os resultados sem entrar.');
+      var t = fbTournamentTarget(k, profile.uid), r = new URL('resultados.html', ESCADA_BASE()); r.searchParams.set('gestor', t.ownerId); r.searchParams.set('prova', t.provaId);
+      h += linhaEndereco('Alunos', new URL('aluno', ESCADA_BASE()).href, 'Entram com o login e o PIN e vão direto à sua prova.') + linhaEndereco('Ecrã de resultados desta prova', r.href, 'Quem tiver este link vê os resultados sem entrar.');
       ultimos[k] = h;
     } catch (e) { h += '<p class="muted">Não foi possível obter os endereços da prova. ' + esc(e.message) + '</p>'; }
     else h += '<p class="muted">Os endereços dos alunos e dos resultados aparecem aqui quando criares a primeira prova.</p>';
