@@ -66,6 +66,23 @@
     apagar.forEach(function (ref, k) { if (!por.has(k)) tx.delete(ref); });
     por.forEach(function (x) { tx.set(x[0], x[1]); });
   }
+  /* Alunos trazidos da plataforma original: ficam com o login e o PIN à espera, e a conta de cada um cria-se aqui.
+     O Firebase limita as contas novas por hora; o que faltar continua à espera e pode ser retomado em Alunos. */
+  function semAcesso(dono, prova) { return col().where('ownerId', '==', dono).where('provaId', '==', prova).where('semAcesso', '==', true).get(); }
+  async function criarAcessos(dono, prova, aviso) {
+    var todos = (await col().where('ownerId', '==', dono).where('provaId', '==', prova).get({ source: 'server' })).docs.filter(function (d) { return !d.data().tipo || d.data().tipo === 'aluno'; });
+    var usados = new Set(todos.map(function (d) { return d.data().cc; }).filter(Boolean)), fila = todos.filter(function (d) { return d.data().semAcesso === true; }), total = fila.length, feitos = 0, erros = null, nada = firebase.firestore.FieldValue.delete();
+    async function um(d) {
+      var r = d.data(), p = r.acessoPendente || {}, l = app.firestore().batch();
+      if (r.cc !== undefined || !p.cc || usados.has(p.cc)) { l.update(d.ref, { semAcesso: nada, acessoPendente: nada }); return l.commit(); } /* entretanto o professor deu-lhe outro acesso */
+      usados.add(p.cc); var c = await contaAluno(prova, p.cc, p.pin);
+      l.set(raiz('acessos').doc(await chaveAcesso(prova, p.cc)), { ownerId: dono, provaId: prova, email: c.email });
+      if (r.status !== 'disqualified') l.set(col().doc(projecao(dono, prova)).collection('membros').doc(c.uid), { playerId: d.id });
+      l.update(d.ref, { cc: p.cc, pin: p.pin, authVersion: 1, uid: c.uid, semAcesso: nada, acessoPendente: nada }); await l.commit();
+    }
+    async function linha() { while (fila.length && !erros) { var d = fila.shift(); try { await um(d); feitos++; if (aviso) aviso(feitos, total); } catch (e) { erros = e; } } }
+    await Promise.all([linha(), linha(), linha(), linha()]); return { feitos: feitos, faltam: total - feitos, erro: erros };
+  }
   /* Os desafios dos alunos ficam na projeção; a gestão lê daí a escada e as penalizações mais recentes. */
   function aplicarProjecao(state, proj) {
     if (!proj || !proj.ladders) return;
@@ -234,5 +251,5 @@
     (await Promise.all(q)).forEach(function (s) { s.docs.forEach(function (d) { refs.push(d.ref); }); }); await apagarTodos(refs); codigos.delete(dono + '|' + prova);
   }
   window.Seguro = { iniciar: iniciar, pronto: function () { return pronto; }, uid: function () { return auth.currentUser && auth.currentUser.uid; }, sair: sair, god: god, conta: conta, entrarGerador: entrarGerador, horaEntrada: horaEntrada, projecao: projecao, fotos: function (d, p) { return col().doc(projecao(d, p)).collection('fotos'); }, membros: function (d, p) { return col().doc(projecao(d, p)).collection('membros'); },
-    gravarAcessos: gravarAcessos, aplicarProjecao: aplicarProjecao, resolverCodigo: resolverCodigo, entrarAluno: entrarAluno, parteAluno: parteAluno, registar: registar, entrar: entrar, novaPassword: novaPassword, mudarPassword: mudarPassword, guardarPassword: guardarPassword, passwordsAbertas: function () { return !!abrir; }, abrirPasswords: abrirPasswords, verPassword: verPassword, criarOutra: criarOutra, normalEmail: normalEmail, nomeConta: nomeConta, codigoProva: codigoProva, limparProva: limparProva, apagarTodos: apagarTodos };
+    semAcesso: semAcesso, criarAcessos: criarAcessos, gravarAcessos: gravarAcessos, aplicarProjecao: aplicarProjecao, resolverCodigo: resolverCodigo, entrarAluno: entrarAluno, parteAluno: parteAluno, registar: registar, entrar: entrar, novaPassword: novaPassword, mudarPassword: mudarPassword, guardarPassword: guardarPassword, passwordsAbertas: function () { return !!abrir; }, abrirPasswords: abrirPasswords, verPassword: verPassword, criarOutra: criarOutra, normalEmail: normalEmail, nomeConta: nomeConta, codigoProva: codigoProva, limparProva: limparProva, apagarTodos: apagarTodos };
 })();

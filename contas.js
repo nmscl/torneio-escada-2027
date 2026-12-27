@@ -1,7 +1,7 @@
 /* Edição 2027: contas, cópias de segurança e entrada dos alunos. Usa seguro.js; é usado por edicao.js. */
 (function () {
   'use strict';
-  var K = 'escada27:', B = 'escada-copia-2027', BT = 'escada-copia-total-2027', DONOS = ['ownerId', 'certDono'];
+  var K = 'escada27:', B = 'escada-copia-2027', BT = 'escada-copia-total-2027', BO = 'escada-backup-total', DONOS = ['ownerId', 'certDono'];
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
   /* Área do Atleta: o código da prova só é pedido a quem não vem do link nem entrou antes neste dispositivo. */
@@ -50,6 +50,7 @@
   }
   async function repor(ficheiro) {
     var c; try { c = JSON.parse(await ficheiro.text()); } catch (e) { throw new Error('O ficheiro não é uma cópia do Torneio Escada.'); }
+    if (c && c.tipo === BO) return importarOriginal(c);
     var a = await fbAccount(), adm = a.profile.role === 'admin';
     if (c && c.tipo === BT) {
       if (!adm) throw new Error('Esta é uma cópia de todas as contas. Só o administrador a pode usar.');
@@ -126,6 +127,70 @@
     await alvo.ref.update({ provas: c.provas }); return manter;
   }
 
+  /* ---------- Backup da plataforma original (escada-backup-total) ----------
+     Junta as provas escolhidas à conta de quem está a trabalhar. Nunca substitui: cada prova, aluno e jogo recebe um identificador novo. */
+  function escolherProvas(b, titulos) {
+    return new Promise(function (ok) {
+      var d = document.createElement('dialog'), r = null; d.className = 'ed-condicoes';
+      d.innerHTML = '<form class="form-body"><h2>Trazer provas da plataforma original</h2><p>Backup de ' + esc(new Date(b.criado).toLocaleString('pt-PT')) + '. As provas escolhidas juntam-se às desta conta. As que já cá estão não mudam.</p><div class="ed-provas" style="display:grid;gap:10px;max-height:38vh;overflow:auto">' + b.provas.map(function (p, i) { var ja = titulos.has(p.nome); return '<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" value="' + i + '"' + (ja ? '' : ' checked') + ' style="width:20px;height:20px;min-height:0;flex:none;margin:2px 0 0"><span><strong>' + esc(p.nome) + '</strong><small class="muted" style="display:block">' + esc(p.organizador) + ' · ' + Number(p.alunos) + (Number(p.alunos) === 1 ? ' aluno' : ' alunos') + ' · ' + Number(p.jogos) + (Number(p.jogos) === 1 ? ' jogo' : ' jogos') + (ja ? '. Já tens uma prova com este nome.' : '') + '</small></span></label>'; }).join('') + '</div><p class="ed-erro" role="alert" hidden>Escolhe pelo menos uma prova.</p><div class="actions"><button type="submit">Trazer provas</button><button type="button" class="secondary">Cancelar</button></div></form>';
+      d.querySelector('.secondary').onclick = function () { d.close(); }; d.onclose = function () { d.remove(); ok(r); };
+      d.querySelector('form').onsubmit = function (ev) { ev.preventDefault(); var l = Array.from(d.querySelectorAll('input:checked'), function (x) { return b.provas[+x.value]; }); if (!l.length) { d.querySelector('.ed-erro').hidden = false; return; } r = l; d.close(); }; document.body.append(d); d.showModal();
+    });
+  }
+  function trocarIds(v, m) {
+    if (typeof v === 'string') return m.has(v) ? m.get(v) : v;
+    if (Array.isArray(v)) return v.map(function (x) { return trocarIds(x, m); });
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(function (x) { return [m.has(x[0]) ? m.get(x[0]) : x[0], trocarIds(x[1], m)]; }));
+    return v;
+  }
+  async function gravarVarios(l) { for (var i = 0; i < l.length; i += 5) await Promise.all(l.slice(i, i + 5).map(function (x) { return x[0].set(x[1], x[2] || {}); })); }
+  async function importarProva(b, docs, p) {
+    var a = await fbAccount(), eu = a.profile.uid, col = db.collection('alunos'), linha = b.colecoes.administradores[p.ownerId], enc = encodeURIComponent; if (!linha) throw new Error('O backup não tem os dados desta prova.');
+    var lido = fbReadState(fbProfile(p.ownerId, linha), linha, docs, p.provaId), m = new Map(), id = crypto.randomUUID();
+    lido.state.players.concat(lido.state.matches).forEach(function (x) { m.set(x.id, crypto.randomUUID()); });
+    var st = trocarIds(lido.state, m), antiga = (linha.provas || {})[p.provaId] || {}, meta = { title: st.settings.title, version: 0, createdAt: antiga.createdAt || new Date().toISOString(), state: { settings: st.settings, matches: [], courts: st.courts, audit: [], awards: [] } };
+    var tamanho = Object.assign({}, st); delete tamanho.players; delete tamanho.ladders;
+    if (JSON.stringify(a.row.provas || {}).length + JSON.stringify(tamanho).length > 790000) throw new Error('Não há espaço nesta conta para mais esta prova.');
+    await a.ref.update(new firebase.firestore.FieldPath('provas', id), fbClean(meta));
+    try {
+      await fbMutate(id, undefined, async function (v) { Object.assign(v.state, st); return { ok: true, skipAutoSchedule: true }; });
+      var por = [], curtos = 0;
+      lido.credentialRecords.forEach(function (c) { if (!c.login || !/^\d{1,12}$/.test(c.pin)) return; if (c.pin.length < 6) curtos++; por.push([col.doc(m.get(c.playerId)), { semAcesso: true, acessoPendente: { cc: c.login, pin: c.pin.padStart(6, '0') } }, { merge: true }]); });
+      lido.state.players.forEach(function (x) { var f = b.colecoes.alunos['__foto__' + enc(x.id)]; if (f && validPlayerPhoto(f.foto)) por.push([Seguro.fotos(eu, id).doc(m.get(x.id)), { tipo: 'foto', fotoDono: eu, fotoProva: id, playerId: m.get(x.id), foto: f.foto, atualizado: new Date().toISOString() }]); });
+      var imagens = new Set(), juntar = function (d, ref, extra) { (JSON.stringify(d).match(/img:[0-9a-f]+/g) || []).forEach(function (x) { imagens.add(x.slice(4)); }); por.push([ref, Object.assign({}, d, { certDono: eu }, extra)]); };
+      ['cert', 'medalha'].forEach(function (k) { var d = b.colecoes.alunos['__' + k + '__' + enc(p.ownerId) + '__' + enc(p.provaId)]; if (d) juntar(d, col.doc('__' + k + '__' + enc(eu) + '__' + enc(id)), { certProva: id }); });
+      for (var k of ['certmodelos', 'medalhamodelos']) { var d = b.colecoes.alunos['__' + k + '__' + enc(p.ownerId) + '__conta'], ref = col.doc('__' + k + '__' + enc(eu) + '__conta'); if (d && !(await ref.get()).exists) juntar(d, ref); }
+      imagens.forEach(function (h) { var d = b.colecoes.alunos['__certimg__' + enc(p.ownerId) + '__' + h]; if (d) por.push([col.doc('__certimg__' + enc(eu) + '__' + h), Object.assign({}, d, { certDono: eu })]); });
+      await gravarVarios(por); return { id: id, curtos: curtos };
+    } catch (e) { await chamar('deleteTournament', { id: id }).catch(function () {}); throw e; }
+  }
+  async function importarOriginal(b) {
+    if (b.versao !== 1 || !Array.isArray(b.provas) || !b.colecoes || !b.colecoes.administradores || !b.colecoes.alunos) throw new Error('Este backup não pode ser usado nesta versão.');
+    if (Seguro.god()) throw new Error('Este é um backup da plataforma original. Entra com a conta onde queres ficar com as provas e escolhe «Repor cópia».');
+    /* As datas da base de dados vêm como { __data__: '…' } */
+    var datas = function (v) { return v && typeof v === 'object' ? (typeof v.__data__ === 'string' ? v.__data__ : Array.isArray(v) ? v.map(datas) : Object.fromEntries(Object.entries(v).map(function (x) { return [x[0], datas(x[1])]; }))) : v; };
+    b = Object.assign({}, b, { colecoes: datas(b.colecoes) });
+    var a = await fbAccount(), l = await escolherProvas(b, new Set(fbCatalog(a.profile, a.row).map(function (x) { return x.title; }))); if (!l) return false;
+    var docs = Object.entries(b.colecoes.alunos).map(function (x) { return { id: x[0], exists: true, data: function () { return x[1]; } }; });
+    var d = document.createElement('dialog'), dizer = function (t) { d.querySelector('p').textContent = t; }, boas = 0, curtos = 0, faltam = 0, falhas = []; d.className = 'ed-condicoes';
+    d.innerHTML = '<div class="form-body"><h2>A trazer as provas</h2><p role="status"></p><p class="muted">Não feches esta página.</p></div>'; d.oncancel = function (ev) { ev.preventDefault(); }; document.body.append(d); d.showModal();
+    for (var i = 0; i < l.length; i++) try {
+      var nome = l[i].nome, n = '(' + (i + 1) + ' de ' + l.length + ')'; dizer(nome + ' ' + n + ': a gravar alunos e jogos…');
+      var r = await importarProva(b, docs, l[i]); boas++; curtos += r.curtos;
+      var ac = await Seguro.criarAcessos(a.profile.uid, r.id, function (f, t) { dizer(nome + ' ' + n + ': acessos dos alunos, ' + f + ' de ' + t + '…'); }).catch(function (e) { return { faltam: 1, erro: e }; }); faltam += ac.faltam;
+    } catch (e) { falhas.push(l[i].nome + ': ' + e.message); }
+    await new Promise(function (ok) {
+      d.oncancel = null; d.onclose = function () { d.remove(); ok(); };
+      d.innerHTML = '<div class="form-body"><h2>' + (boas ? 'Provas trazidas' : 'As provas não foram trazidas') + '</h2>' + (boas ? '<p>' + (boas === 1 ? '1 prova ficou' : boas + ' provas ficaram') + ' nesta conta, com alunos, classificações e jogos.</p><p>Os alunos entram na Área do Atleta desta aplicação com o mesmo login e PIN. Precisam do código novo da prova, que está em Alunos. Os links dos resultados também são novos.</p>' : '') + (curtos ? '<p>' + curtos + (curtos === 1 ? ' aluno tinha' : ' alunos tinham') + ' um PIN com menos de 6 algarismos. Ficou com zeros à esquerda: 1234 passou a 001234.</p>' : '') + (faltam ? '<p>Ainda faltam criar acessos de alunos, porque o serviço de contas limita quantos se criam por hora. Mais tarde, abre Alunos e carrega em «Criar acessos em falta».</p>' : '') + falhas.map(function (x) { return '<p class="ed-erro">' + esc(x) + '</p>'; }).join('') + '<div class="actions"><button type="button">Continuar</button></div></div>';
+      d.querySelector('button').onclick = function () { d.close(); };
+    });
+    return boas > 0;
+  }
+  async function pintarEmFalta(dono, prova) {
+    var s = await Seguro.semAcesso(dono, prova), el = document.getElementById('ed-entrada'); if (!el || !s.docs.length) return;
+    var x = document.createElement('div'); x.innerHTML = '<strong>' + s.docs.length + (s.docs.length === 1 ? ' aluno ainda sem acesso' : ' alunos ainda sem acesso') + '</strong><p class="muted">Vieram da plataforma original. O login e o PIN mantêm-se.</p><button type="button" class="secondary" data-ed="acessos-em-falta">Criar acessos em falta</button>'; el.append(x);
+  }
+
   /* ---------- Código e link para os alunos ---------- */
   async function pintarEntrada() {
     if (!document.getElementById('ed-entrada') || !selectedTournament) return;
@@ -134,6 +199,7 @@
       var web = window.ESCADA_WEB || (/^https?:$/.test(location.protocol) && location.hostname !== 'app.escada.invalid' ? location.href : '');
       var link = web ? new URL('aluno1.html?p=' + c, web).href : '';
       el.innerHTML = '<div><strong>Entrada dos alunos</strong><p class="muted">Código da prova: <output>' + c.slice(0, 4) + ' ' + c.slice(4) + '</output>' + (link ? '. O link já leva o código.' : '. Os alunos escrevem-no uma vez na Área do Atleta.') + '</p></div>' + (link ? '<button type="button" class="secondary" data-ed="link-alunos" data-link="' + esc(link) + '">Copiar link</button>' : '');
+      await pintarEmFalta(t.ownerId, t.provaId);
     } catch (e) { var x = document.getElementById('ed-entrada'); if (x) x.innerHTML = '<p class="muted">Não foi possível obter o código da prova. ' + esc(e.message) + '</p>'; }
   }
 
@@ -190,6 +256,10 @@
     try {
       if (b.dataset.ed === 'link-alunos') { try { await navigator.clipboard.writeText(b.dataset.link); } catch (e) { prompt('Link para os alunos', b.dataset.link); } b.textContent = 'Copiado'; setTimeout(function () { b.textContent = 'Copiar link'; }, 1800); }
       if (b.dataset.ed === 'qr') mostrarQR(b.dataset.nome, b.dataset.link);
+      if (b.dataset.ed === 'acessos-em-falta') {
+        b.disabled = true; var pr = fbTournamentTarget(selectedTournament, profile.uid), rs = await Seguro.criarAcessos(pr.ownerId, pr.provaId, function (f, t) { b.textContent = 'A criar… ' + f + ' de ' + t; });
+        if (rs.erro) notice(rs.faltam + ' por criar. ' + rs.erro.message, true); else notice('Acessos criados.'); await refresh(true);
+      }
       if (b.dataset.ed === 'enderecos') mostrarEnderecos();
       if (b.dataset.ed === 'copiar-endereco') { try { await navigator.clipboard.writeText(b.dataset.link); b.textContent = 'Copiado'; } catch (e) { prompt('Endereço', b.dataset.link); } setTimeout(function () { b.textContent = 'Copiar'; }, 1800); }
       if (b.dataset.ed === 'copia-total') { b.disabled = true; b.textContent = 'A preparar…'; try { var n = await descarregarTotal(); notice('Cópia total descarregada: ' + n + (n === 1 ? ' conta.' : ' contas.')); render(); } finally { b.disabled = false; b.textContent = 'Descarregar cópia total'; } }
