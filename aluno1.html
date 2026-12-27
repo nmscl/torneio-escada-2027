@@ -781,7 +781,7 @@ body.student-shell #dialog[data-fallback]{display:block;position:fixed;top:50%;l
     <div class="auth-card-top"><h2>Entra em jogo</h2><details class="surface-pick"><summary aria-label="Escolher piso" title="Escolher piso"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5M3 17l9 5 9-5" stroke-linecap="round"/></svg></summary><div class="surface-menu"><button type="button" data-surface-set="arena"><i class="s-arena"></i>Arena</button><button type="button" data-surface-set="relva"><i class="s-relva"></i>Relva</button><button type="button" data-surface-set="terra"><i class="s-terra"></i>Terra batida</button><button type="button" data-surface-set="perola"><i class="s-perola"></i>Pérola</button></div></details></div>
     <form id="student-login"><label class="field" id="campo-prova"><span>Código da prova</span><input name="prova" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="10"></label>
       <label class="field"><span>Utilizador</span><input name="cc" type="text" autocomplete="username" inputmode="text" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="18" required aria-describedby="login-help"></label>
-      <label class="field"><span>PIN</span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" minlength="6" maxlength="12" required></label>
+      <label class="field"><span>PIN</span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" minlength="4" maxlength="12" required></label>
       <button type="submit">Entrar na minha área</button>
     </form>
     <p id="login-help" class="muted">Usa o utilizador e o PIN definidos na gestão. Se esqueceste o PIN, pede à organização para renovar o teu acesso.</p>
@@ -2037,10 +2037,13 @@ function studentOwnerHasProof(row,proof){return !!row&&row.deleted!==true&&row.d
 function studentUnavailable(){const error=new Error('A inscrição já não está disponível: a prova ou o seu criador foi eliminado.');error.code='student/proof-unavailable';return error}
 const provaGuardada=()=>{const q=new URLSearchParams(location.search);if(q.get('gestor')&&q.get('prova'))return {dono:q.get('gestor'),prova:q.get('prova')};if(q.get('p'))return null;try{return JSON.parse(localStorage.getItem('escada27:prova')||'null')}catch{return null}};
 const guardarProva=p=>{try{localStorage.setItem('escada27:prova',JSON.stringify(p))}catch{}};
-async function provaEscolhida(codigo){if(codigo)return Seguro.resolverCodigo(codigo);const p=provaGuardada();if(!p)throw new Error('Escreve o código da prova.');return p}
+// O link do professor abre a prova dele. Sem link, ou se o aluno não for dessa prova, vai direto à prova em que está inscrito.
+async function entrarNaProva(cc,pin,codigo){const mau='Utilizador ou PIN incorreto.',q=new URLSearchParams(location.search),pelo=async p=>{try{return await Seguro.entrarAluno(p.prova,cc,pin)}catch(e){if(e.message!==mau)throw e;return null}};let r=null;
+ if(codigo||q.get('gestor')&&q.get('prova'))r=await pelo(codigo?await Seguro.resolverCodigo(codigo):provaGuardada());if(r)return r;
+ try{return await Seguro.entrarDireto(cc,pin,window.EscolherProva)}catch(e){const p=provaGuardada();if(e.message!==mau||!p)throw e;r=await pelo(p);if(r)return r;throw e}}
 const studentClient={
  authChanged(fn){studentAuthListeners.add(fn);Seguro.pronto().then(u=>{if(studentSession&&!u)studentEmit(null);else fn(studentSession)});return()=>studentAuthListeners.delete(fn)},
- async login(cc,pin,codigo){syncStatus.set('connecting','A verificar os dados de acesso.');return sharedOperation(async()=>{const p=await provaEscolhida(codigo),{id,row}=await Seguro.entrarAluno(p.prova,cc,pin);const session={id,playerId:id,ownerId:row.ownerId,provaId:row.provaId,projectionId:sharedProjectionId(row.ownerId,row.provaId),loginVersion:row.authVersion||1};guardarProva({dono:row.ownerId,prova:row.provaId});studentEmit(session);return session})},
+ async login(cc,pin,codigo){syncStatus.set('connecting','A verificar os dados de acesso.');return sharedOperation(async()=>{const {id,row}=await entrarNaProva(cc,pin,codigo);const session={id,playerId:id,ownerId:row.ownerId,provaId:row.provaId,projectionId:sharedProjectionId(row.ownerId,row.provaId),loginVersion:row.authVersion||1};guardarProva({dono:row.ownerId,prova:row.provaId});studentEmit(session);return session})},
  async logout(){studentLoginChoices=[];studentEmit(null);syncStatus.idle();await Seguro.sair()},
  subscribeChoices(){return()=>{}},
  subscribe(fn,onError){

@@ -4,15 +4,17 @@
   var K = 'escada27:', B = 'escada-copia-2027', BT = 'escada-copia-total-2027', BO = 'escada-backup-total', DONOS = ['ownerId', 'certDono'];
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
-  /* Área do Atleta: o código da prova só é pedido a quem não vem do link nem entrou antes neste dispositivo. */
+  /* Área do Atleta: entra-se só com o login e o PIN. O código da prova só chega pelo link do professor. */
   var campo = document.getElementById('campo-prova');
-  if (campo) {
-    var ci = campo.querySelector('input'), cp = new URLSearchParams(location.search).get('p');
-    var outra = document.createElement('button'); outra.type = 'button'; outra.className = 'text-button'; outra.textContent = 'Entrar noutra prova';
-    var mostrar = function (s) { campo.hidden = !s; ci.required = s; outra.hidden = s; };
-    outra.onclick = function () { mostrar(true); ci.focus(); };
-    campo.closest('form').append(outra); if (cp) ci.defaultValue = cp; mostrar(!cp && !provaGuardada());
-  }
+  if (campo) { campo.hidden = true; campo.querySelector('input').defaultValue = new URLSearchParams(location.search).get('p') || ''; }
+  /* Só aparece se o mesmo login e PIN servirem em mais do que uma prova. */
+  window.EscolherProva = function (l) {
+    return new Promise(function (ok) {
+      var d = document.createElement('dialog'), r = null; d.className = 'ed-condicoes';
+      d.innerHTML = '<div class="form-body"><h2>Em que prova queres entrar?</h2><div style="display:grid;gap:8px">' + l.map(function (x, i) { return '<button type="button" class="secondary" data-i="' + i + '">' + esc(x.prova) + ' · ' + esc(x.aluno) + '</button>'; }).join('') + '</div></div>';
+      d.querySelectorAll('button').forEach(function (b) { b.onclick = function () { r = +b.dataset.i; d.close(); }; }); d.onclose = function () { d.remove(); ok(r); }; document.body.append(d); d.showModal();
+    });
+  };
   if (!document.getElementById('admin-login')) return;
 
   var provasDe = function (provas) { return Object.keys(provas || {}); };
@@ -22,7 +24,7 @@
     var col = db.collection('alunos'), docs = new Map(), fotos = [];
     for (var c of DONOS) (await col.where(c, '==', dono).get()).docs.forEach(function (d) { docs.set(d.id, d.data()); });
     for (var p of provasDe(row.provas)) (await Seguro.fotos(dono, p).get()).docs.forEach(function (d) { fotos.push({ prova: p, id: d.id, dados: d.data() }); });
-    var acessos = (await db.collection('acessos').where('ownerId', '==', dono).get()).docs.map(function (d) { return { id: d.id, dados: d.data() }; });
+    var acessos = (await db.collection('acessos').where('ownerId', '==', dono).get()).docs.filter(function (d) { return !d.data().grupo; }).map(function (d) { return { id: d.id, dados: d.data() }; });
     var cods = codigos ? (await db.collection('codigos').where('ownerId', '==', dono).get()).docs.map(function (d) { return { id: d.id, dados: d.data() }; }) : undefined;
     return { tipo: B, formato: 2, versao: window.ESCADA_NOVIDADES[0].versao, data: new Date().toISOString(), conta: dono, utilizador: row.username, provas: row.provas || {}, documentos: Array.from(docs, function (x) { return { id: x[0], dados: x[1] }; }), fotos: fotos, acessos: acessos, codigos: cods };
   }
@@ -116,7 +118,7 @@
     /* Versão nova em todas as provas, para os outros ecrãs abertos não gravarem por cima. */
     Object.values(c.provas).forEach(function (p) { if (p) p.version = v; });
     c.documentos.forEach(function (d) {
-      if (d.dados.tipo === 'torneio') d.dados.version = v; juntar(col.doc(d.id), d.dados);
+      if (d.dados.tipo === 'torneio') d.dados.version = v; delete d.dados.entrada; juntar(col.doc(d.id), d.dados);
       if (d.dados.uid && d.dados.status !== 'disqualified') juntar(Seguro.membros(dono, d.dados.provaId).doc(d.dados.uid), { playerId: d.id });
     });
     c.acessos.forEach(function (d) { juntar(ac.doc(d.id), d.dados); });
@@ -124,7 +126,7 @@
     c.fotos.forEach(function (f) { juntar(Seguro.fotos(dono, f.prova).doc(f.id), f.dados); });
     for (var i = 0; i < por.length; i += 60) { var lote = db.batch(); por.slice(i, i + 60).forEach(function (o) { lote.set(o[0], o[1]); }); await lote.commit(); }
     await Seguro.apagarTodos(existentes.filter(function (d) { return !manter.has(d.ref.path); }).map(function (d) { return d.ref; }));
-    await alvo.ref.update({ provas: c.provas }); return manter;
+    await alvo.ref.update({ provas: c.provas }); await Seguro.indexarConta(dono); return manter;
   }
 
   /* ---------- Backup da plataforma original (escada-backup-total) ----------
@@ -154,14 +156,14 @@
     await a.ref.update(new firebase.firestore.FieldPath('provas', id), fbClean(meta));
     try {
       await fbMutate(id, undefined, async function (v) { Object.assign(v.state, st); return { ok: true, skipAutoSchedule: true }; });
-      var por = [], curtos = 0;
-      lido.credentialRecords.forEach(function (c) { if (!c.login || !/^\d{1,12}$/.test(c.pin)) return; if (c.pin.length < 6) curtos++; por.push([col.doc(m.get(c.playerId)), { semAcesso: true, acessoPendente: { cc: c.login, pin: c.pin.padStart(6, '0') } }, { merge: true }]); });
+      var por = [];
+      lido.credentialRecords.forEach(function (c) { if (!c.login || !/^\d{4,12}$/.test(c.pin)) return; por.push([col.doc(m.get(c.playerId)), { semAcesso: true, acessoPendente: { cc: c.login, pin: c.pin } }, { merge: true }]); });
       lido.state.players.forEach(function (x) { var f = b.colecoes.alunos['__foto__' + enc(x.id)]; if (f && validPlayerPhoto(f.foto)) por.push([Seguro.fotos(eu, id).doc(m.get(x.id)), { tipo: 'foto', fotoDono: eu, fotoProva: id, playerId: m.get(x.id), foto: f.foto, atualizado: new Date().toISOString() }]); });
       var imagens = new Set(), juntar = function (d, ref, extra) { (JSON.stringify(d).match(/img:[0-9a-f]+/g) || []).forEach(function (x) { imagens.add(x.slice(4)); }); por.push([ref, Object.assign({}, d, { certDono: eu }, extra)]); };
       ['cert', 'medalha'].forEach(function (k) { var d = b.colecoes.alunos['__' + k + '__' + enc(p.ownerId) + '__' + enc(p.provaId)]; if (d) juntar(d, col.doc('__' + k + '__' + enc(eu) + '__' + enc(id)), { certProva: id }); });
       for (var k of ['certmodelos', 'medalhamodelos']) { var d = b.colecoes.alunos['__' + k + '__' + enc(p.ownerId) + '__conta'], ref = col.doc('__' + k + '__' + enc(eu) + '__conta'); if (d && !(await ref.get()).exists) juntar(d, ref); }
       imagens.forEach(function (h) { var d = b.colecoes.alunos['__certimg__' + enc(p.ownerId) + '__' + h]; if (d) por.push([col.doc('__certimg__' + enc(eu) + '__' + h), Object.assign({}, d, { certDono: eu })]); });
-      await gravarVarios(por); return { id: id, curtos: curtos };
+      await gravarVarios(por); return id;
     } catch (e) { await chamar('deleteTournament', { id: id }).catch(function () {}); throw e; }
   }
   async function importarOriginal(b) {
@@ -172,16 +174,16 @@
     b = Object.assign({}, b, { colecoes: datas(b.colecoes) });
     var a = await fbAccount(), l = await escolherProvas(b, new Set(fbCatalog(a.profile, a.row).map(function (x) { return x.title; }))); if (!l) return false;
     var docs = Object.entries(b.colecoes.alunos).map(function (x) { return { id: x[0], exists: true, data: function () { return x[1]; } }; });
-    var d = document.createElement('dialog'), dizer = function (t) { d.querySelector('p').textContent = t; }, boas = 0, curtos = 0, faltam = 0, falhas = []; d.className = 'ed-condicoes';
+    var d = document.createElement('dialog'), dizer = function (t) { d.querySelector('p').textContent = t; }, boas = 0, faltam = 0, falhas = []; d.className = 'ed-condicoes';
     d.innerHTML = '<div class="form-body"><h2>A trazer as provas</h2><p role="status"></p><p class="muted">Não feches esta página.</p></div>'; d.oncancel = function (ev) { ev.preventDefault(); }; document.body.append(d); d.showModal();
     for (var i = 0; i < l.length; i++) try {
       var nome = l[i].nome, n = '(' + (i + 1) + ' de ' + l.length + ')'; dizer(nome + ' ' + n + ': a gravar alunos e jogos…');
-      var r = await importarProva(b, docs, l[i]); boas++; curtos += r.curtos;
-      var ac = await Seguro.criarAcessos(a.profile.uid, r.id, function (f, t) { dizer(nome + ' ' + n + ': acessos dos alunos, ' + f + ' de ' + t + '…'); }).catch(function (e) { return { faltam: 1, erro: e }; }); faltam += ac.faltam;
+      var id = await importarProva(b, docs, l[i]); boas++;
+      var ac = await Seguro.criarAcessos(a.profile.uid, id, function (f, t) { dizer(nome + ' ' + n + ': acessos dos alunos, ' + f + ' de ' + t + '…'); }).catch(function (e) { return { faltam: 1, erro: e }; }); faltam += ac.faltam;
     } catch (e) { falhas.push(l[i].nome + ': ' + e.message); }
     await new Promise(function (ok) {
       d.oncancel = null; d.onclose = function () { d.remove(); ok(); };
-      d.innerHTML = '<div class="form-body"><h2>' + (boas ? 'Provas trazidas' : 'As provas não foram trazidas') + '</h2>' + (boas ? '<p>' + (boas === 1 ? '1 prova ficou' : boas + ' provas ficaram') + ' nesta conta, com alunos, classificações e jogos.</p><p>Os alunos entram na Área do Atleta desta aplicação com o mesmo login e PIN. Precisam do código novo da prova, que está em Alunos. Os links dos resultados também são novos.</p>' : '') + (curtos ? '<p>' + curtos + (curtos === 1 ? ' aluno tinha' : ' alunos tinham') + ' um PIN com menos de 6 algarismos. Ficou com zeros à esquerda: 1234 passou a 001234.</p>' : '') + (faltam ? '<p>Ainda faltam criar acessos de alunos, porque o serviço de contas limita quantos se criam por hora. Mais tarde, abre Alunos e carrega em «Criar acessos em falta».</p>' : '') + falhas.map(function (x) { return '<p class="ed-erro">' + esc(x) + '</p>'; }).join('') + '<div class="actions"><button type="button">Continuar</button></div></div>';
+      d.innerHTML = '<div class="form-body"><h2>' + (boas ? 'Provas trazidas' : 'As provas não foram trazidas') + '</h2>' + (boas ? '<p>' + (boas === 1 ? '1 prova ficou' : boas + ' provas ficaram') + ' nesta conta, com alunos, classificações e jogos.</p><p>Os alunos entram na Área do Atleta desta aplicação com o mesmo login e PIN, e vão direto à prova. Os links dos resultados são novos.</p>' : '') + (faltam ? '<p>Ainda faltam criar acessos de alunos, porque o serviço de contas limita quantos se criam por hora. Mais tarde, abre Alunos e carrega em «Criar acessos em falta».</p>' : '') + falhas.map(function (x) { return '<p class="ed-erro">' + esc(x) + '</p>'; }).join('') + '<div class="actions"><button type="button">Continuar</button></div></div>';
       d.querySelector('button').onclick = function () { d.close(); };
     });
     return boas > 0;
@@ -198,15 +200,15 @@
       var t = fbTournamentTarget(selectedTournament, profile.uid), c = await Seguro.codigoProva(t.ownerId, t.provaId), el = document.getElementById('ed-entrada'); if (!el) return;
       var web = window.ESCADA_WEB || (/^https?:$/.test(location.protocol) && location.hostname !== 'app.escada.invalid' ? location.href : '');
       var link = web ? new URL('aluno1.html?p=' + c, web).href : '';
-      el.innerHTML = '<div><strong>Entrada dos alunos</strong><p class="muted">Código da prova: <output>' + c.slice(0, 4) + ' ' + c.slice(4) + '</output>' + (link ? '. O link já leva o código.' : '. Os alunos escrevem-no uma vez na Área do Atleta.') + '</p></div>' + (link ? '<button type="button" class="secondary" data-ed="link-alunos" data-link="' + esc(link) + '">Copiar link</button>' : '');
+      el.innerHTML = '<div><strong>Entrada dos alunos</strong><p class="muted">Entram na Área do Atleta com o login e o PIN e vão direto à prova em que estão inscritos.</p></div>' + (link ? '<button type="button" class="secondary" data-ed="link-alunos" data-link="' + esc(link) + '">Copiar link</button>' : '');
       await pintarEmFalta(t.ownerId, t.provaId);
-    } catch (e) { var x = document.getElementById('ed-entrada'); if (x) x.innerHTML = '<p class="muted">Não foi possível obter o código da prova. ' + esc(e.message) + '</p>'; }
+    } catch (e) { var x = document.getElementById('ed-entrada'); if (x) x.innerHTML = '<p class="muted">Não foi possível obter o link dos alunos. ' + esc(e.message) + '</p>'; }
   }
 
   /* ---------- Endereços de acesso, no início da Visão geral ---------- */
   var ultimos = {};
   function linhaEndereco(nome, url, nota) { return '<div class="ed-endereco"><div><strong>' + nome + '</strong><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url.replace(/^https?:\/\//, '')) + '</a>' + (nota ? '<small class="muted">' + nota + '</small>' : '') + '</div><span><button type="button" class="secondary" data-ed="qr" data-nome="' + esc(nome) + '" data-link="' + esc(url) + '">QR</button><button type="button" class="secondary" data-ed="copiar-endereco" data-link="' + esc(url) + '">Copiar</button></span></div>'; }
-  function geraisHTML() { return linhaEndereco('Gestão', gestaoUrl(), 'Para o organizador, com o seu utilizador e password.') + linhaEndereco('Área do Atleta', new URL('aluno1.html', ESCADA_BASE()).href, 'Os alunos precisam do código da prova, dado pelo professor.') + linhaEndereco('Quadro de classificações', new URL('resultados.html', ESCADA_BASE()).href, 'Pede o utilizador e a password do organizador. O link próprio de cada prova, que abre sem entrar, aparece na Visão geral.'); }
+  function geraisHTML() { return linhaEndereco('Gestão', gestaoUrl(), 'Para o organizador, com o seu utilizador e password.') + linhaEndereco('Área do Atleta', new URL('aluno1.html', ESCADA_BASE()).href, 'Os alunos entram com o login e o PIN dados pelo professor.') + linhaEndereco('Quadro de classificações', new URL('resultados.html', ESCADA_BASE()).href, 'Pede o utilizador e a password do organizador. O link próprio de cada prova, que abre sem entrar, aparece na Visão geral.'); }
   /* aoFechar: depois de criar a conta, continua para a ativação */
   function mostrarEnderecos(aoFechar) {
     var d = document.createElement('dialog'); d.className = 'ed-condicoes ed-largo';
@@ -224,7 +226,7 @@
     var h = linhaEndereco('Gestão', gestaoUrl(), 'Entra com o teu utilizador e a tua password.');
     if (k) try {
       var t = fbTournamentTarget(k, profile.uid), c = await Seguro.codigoProva(t.ownerId, t.provaId), r = new URL('resultados.html', ESCADA_BASE()); r.searchParams.set('gestor', t.ownerId); r.searchParams.set('prova', t.provaId);
-      h += linhaEndereco('Alunos desta prova', new URL('aluno1.html?p=' + c, ESCADA_BASE()).href, 'O link já leva o código da prova: ' + c.slice(0, 4) + ' ' + c.slice(4) + '.') + linhaEndereco('Ecrã de resultados desta prova', r.href, 'Quem tiver este link vê os resultados sem entrar.');
+      h += linhaEndereco('Alunos desta prova', new URL('aluno1.html?p=' + c, ESCADA_BASE()).href, 'Entram com o login e o PIN.') + linhaEndereco('Ecrã de resultados desta prova', r.href, 'Quem tiver este link vê os resultados sem entrar.');
       ultimos[k] = h;
     } catch (e) { h += '<p class="muted">Não foi possível obter os endereços da prova. ' + esc(e.message) + '</p>'; }
     else h += '<p class="muted">Os endereços dos alunos e dos resultados aparecem aqui quando criares a primeira prova.</p>';
@@ -236,6 +238,7 @@
   var antigo = fbClient.call;
   async function chamar(n, p) {
     p = p || {};
+    if (n === 'userProfile') { var pf = await antigo(n, p); if (!Seguro.god()) setTimeout(function () { Seguro.indexarConta(pf.profile.uid).catch(function (e) { console.warn('Entrada dos alunos por atualizar.', e && e.code || e); }); }, 1500); return pf; }
     if (Seguro.god() && n === 'createTournament') throw new Error('Este acesso não tem provas suas.');
     if (Seguro.god() && n === 'changeOwnPassword') throw new Error('Esta password muda-se no gerador de chaves.');
     if (n === 'changeOwnPassword') { await fbAccount(); await Seguro.mudarPassword(p.currentPassword, p.newPassword); return { ok: true }; }

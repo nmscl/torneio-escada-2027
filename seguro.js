@@ -7,7 +7,7 @@
   var hex = async function (t) { var b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(b), function (x) { return x.toString(16).padStart(2, '0'); }).join(''); };
   var projecao = function (dono, prova) { return '__torneio__' + encodeURIComponent(dono) + '__' + encodeURIComponent(prova); };
   var chaveAcesso = function (prova, cc) { return hex('acesso|' + prova + '|' + String(cc).trim()); };
-  var senhaPin = function (email, pin) { return hex('pin|' + email + '|' + pin); };
+  var senhaPin = function (email, pin) { return hex('pin|' + email + '|' + String(pin).padStart(6, '0')); }; /* 1234 e 001234 são o mesmo PIN */
   var LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   var MSG = {
     'auth/invalid-email': 'Escreve um email válido.', 'auth/email-already-in-use': 'Este utilizador já existe.', 'auth/weak-password': 'A password precisa de 8 caracteres ou mais.',
@@ -60,12 +60,65 @@
     }
     for (var [rid, r] of antes) if (!vivos.has(rid)) {
       if (r.uid) apagar.set('m' + r.uid, membros.doc(r.uid));
+      if (r.entrada && r.entrada.s) apagar.set('e' + rid, raiz('acessos').doc(r.entrada.s));
       if (r.cc !== undefined) { var k = await chaveAcesso(prova, r.cc); apagar.set(k, raiz('acessos').doc(k)); }
       apagar.set('f' + rid, col().doc(projecao(dono, prova)).collection('fotos').doc(rid));
     }
     apagar.forEach(function (ref, k) { if (!por.has(k)) tx.delete(ref); });
     por.forEach(function (x) { tx.set(x[0], x[1]); });
   }
+  /* ---------- Entrada só com login e PIN ----------
+     O mesmo login pode existir em provas de clientes diferentes. Cada aluno ocupa um lugar «login + número» em acessos, que só se
+     lê conhecendo o login e não diz de que prova é. O PIN confirma qual dos alunos é. O aluno guarda em «entrada» o lugar que tem. */
+  var LUGARES = 10, lugar = function (cc, n) { return hex('entrada|' + String(cc).trim() + '|' + n); }, aIndexar = new Set();
+  var porIndexar = function (r) { return r.cc !== undefined && r.uid && r.status !== 'disqualified' && !(r.entrada && r.entrada.cc === String(r.cc) && r.entrada.uid === r.uid); };
+  async function indexar(dono, prova, linhas) {
+    var k = dono + '|' + prova, fila = []; if (aIndexar.has(k)) return; linhas.forEach(function (r, id) { if (porIndexar(r)) fila.push(id); }); if (!fila.length) return;
+    aIndexar.add(k);
+    try {
+      var grupo = await hex('grupo|' + prova), ac = raiz('acessos');
+      /* Vários por operação, para os ecrãs abertos não voltarem a ler a prova por cada aluno. */
+      for (var i = 0; i < fila.length; i += 25) { var parte = fila.slice(i, i + 25); await app.firestore().runTransaction(async function (tx) {
+        var ocupados = new Set(), feitos = await Promise.all(parte.map(function (id) { return tx.get(col().doc(id)); })), por = [];
+        for (var d of feitos) {
+          if (!d.exists || !porIndexar(d.data())) continue;
+          var r = d.data(), e = await tx.get(ac.doc(await chaveAcesso(prova, r.cc))); if (!e.exists) continue;
+          for (var n = 0; ; n++) { var h = await lugar(r.cc, n); if (ocupados.has(h)) continue; var s = await tx.get(ac.doc(h)); if (!s.exists || s.data().ownerId === dono && s.data().grupo === grupo) { ocupados.add(h); break; } }
+          por.push([d, r, h, e.data().email]);
+        }
+        por.forEach(function (x) { var velho = x[1].entrada && x[1].entrada.s; if (velho && !ocupados.has(velho)) tx.delete(ac.doc(velho)); });
+        por.forEach(function (x) { tx.set(ac.doc(x[2]), { ownerId: dono, grupo: grupo, email: x[3], em: Date.now() }); tx.update(x[0].ref, { entrada: { s: x[2], cc: String(x[1].cc), uid: x[1].uid } }); });
+      }); }
+    } finally { aIndexar.delete(k); }
+  }
+  async function indexarConta(dono) {
+    var por = new Map(); (await col().where('ownerId', '==', dono).get()).docs.forEach(function (d) { var r = d.data(); if (r.tipo && r.tipo !== 'aluno' || !r.provaId) return; if (!por.has(r.provaId)) por.set(r.provaId, new Map()); por.get(r.provaId).set(d.id, r); });
+    for (var [p, l] of por) await indexar(dono, p, l);
+  }
+  /* Vai direto à prova do aluno. Só pergunta se o mesmo login e PIN servirem em mais do que uma. */
+  async function entrarDireto(cc, pin, escolher) {
+    var mau = 'Utilizador ou PIN incorreto.', lista = [], certos = [];
+    for (var b = 0; ; b += LUGARES) {
+      var ids = await Promise.all(Array.from({ length: LUGARES }, function (_, i) { return lugar(cc, b + i); })), l = (await Promise.all(ids.map(function (h) { return raiz('acessos').doc(h).get({ source: 'server' }); }))).filter(function (s) { return s.exists; });
+      if (!l.length) break; lista = lista.concat(l.map(function (s) { return s.data(); }));
+    }
+    lista.sort(function (x, y) { return y.em - x.em; }); await pronto; await aSair;
+    var tentar = async function (email) {
+      var c; try { c = await auth.signInWithEmailAndPassword(email, await senhaPin(email, pin)); } catch (e) { var x = erro(e, mau); if (x.message === mau) return null; throw x; }
+      var d = (await col().where('uid', '==', c.user.uid).get({ source: 'server' })).docs.find(function (x) { return x.data().status !== 'disqualified'; }); return d ? { id: d.id, row: d.data(), email: email } : null;
+    };
+    try {
+      for (var x of lista) { var r = await tentar(x.email); if (r) certos.push(r); }
+      if (!certos.length) throw new Error(mau);
+      var qual = certos[0];
+      if (certos.length > 1) {
+        var nomes = await Promise.all(certos.map(function (c) { return col().doc(projecao(c.row.ownerId, c.row.provaId)).get().then(function (s) { return s.exists && s.data().settings && s.data().settings.title || 'Torneio Escada'; }); }));
+        var i = await escolher(certos.map(function (c, k) { return { prova: nomes[k], aluno: c.row.nome }; })); if (i == null) throw new Error('Escolhe a prova para entrar.'); qual = certos[i];
+      }
+      if (auth.currentUser == null || auth.currentUser.uid !== qual.row.uid) qual = await tentar(qual.email); if (!qual) throw new Error(mau); return qual;
+    } catch (e) { await auth.signOut().catch(function () {}); throw e; }
+  }
+
   /* Alunos trazidos da plataforma original: ficam com o login e o PIN à espera, e a conta de cada um cria-se aqui.
      O Firebase limita as contas novas por hora; o que faltar continua à espera e pode ser retomado em Alunos. */
   function semAcesso(dono, prova) { return col().where('ownerId', '==', dono).where('provaId', '==', prova).where('semAcesso', '==', true).get(); }
@@ -81,7 +134,9 @@
       l.update(d.ref, { cc: p.cc, pin: p.pin, authVersion: 1, uid: c.uid, semAcesso: nada, acessoPendente: nada }); await l.commit();
     }
     async function linha() { while (fila.length && !erros) { var d = fila.shift(); try { await um(d); feitos++; if (aviso) aviso(feitos, total); } catch (e) { erros = e; } } }
-    await Promise.all([linha(), linha(), linha(), linha()]); return { feitos: feitos, faltam: total - feitos, erro: erros };
+    await Promise.all([linha(), linha(), linha(), linha()]);
+    await indexar(dono, prova, new Map((await col().where('ownerId', '==', dono).where('provaId', '==', prova).get({ source: 'server' })).docs.filter(function (d) { return !d.data().tipo || d.data().tipo === 'aluno'; }).map(function (d) { return [d.id, d.data()]; })));
+    return { feitos: feitos, faltam: total - feitos, erro: erros };
   }
   /* Os desafios dos alunos ficam na projeção; a gestão lê daí a escada e as penalizações mais recentes. */
   function aplicarProjecao(state, proj) {
@@ -247,9 +302,9 @@
   async function apagarTodos(refs) { for (var i = 0; i < refs.length; i += 200) { var l = app.firestore().batch(); refs.slice(i, i + 200).forEach(function (r) { l.delete(r); }); await l.commit(); } }
   /* O que fica fora da coleção principal quando se elimina uma prova. */
   async function limparProva(dono, prova) {
-    var p = col().doc(projecao(dono, prova)), refs = [], q = [p.collection('membros').get(), p.collection('fotos').get()].concat(['acessos', 'codigos'].map(function (n) { return raiz(n).where('ownerId', '==', dono).where('provaId', '==', prova).get(); }));
+    var p = col().doc(projecao(dono, prova)), refs = [], q = [p.collection('membros').get(), p.collection('fotos').get()].concat(['acessos', 'codigos'].map(function (n) { return raiz(n).where('ownerId', '==', dono).where('provaId', '==', prova).get(); }), raiz('acessos').where('ownerId', '==', dono).where('grupo', '==', await hex('grupo|' + prova)).get());
     (await Promise.all(q)).forEach(function (s) { s.docs.forEach(function (d) { refs.push(d.ref); }); }); await apagarTodos(refs); codigos.delete(dono + '|' + prova);
   }
   window.Seguro = { iniciar: iniciar, pronto: function () { return pronto; }, uid: function () { return auth.currentUser && auth.currentUser.uid; }, sair: sair, god: god, conta: conta, entrarGerador: entrarGerador, horaEntrada: horaEntrada, projecao: projecao, fotos: function (d, p) { return col().doc(projecao(d, p)).collection('fotos'); }, membros: function (d, p) { return col().doc(projecao(d, p)).collection('membros'); },
-    semAcesso: semAcesso, criarAcessos: criarAcessos, gravarAcessos: gravarAcessos, aplicarProjecao: aplicarProjecao, resolverCodigo: resolverCodigo, entrarAluno: entrarAluno, parteAluno: parteAluno, registar: registar, entrar: entrar, novaPassword: novaPassword, mudarPassword: mudarPassword, guardarPassword: guardarPassword, passwordsAbertas: function () { return !!abrir; }, abrirPasswords: abrirPasswords, verPassword: verPassword, criarOutra: criarOutra, normalEmail: normalEmail, nomeConta: nomeConta, codigoProva: codigoProva, limparProva: limparProva, apagarTodos: apagarTodos };
+    indexar: indexar, indexarConta: indexarConta, entrarDireto: entrarDireto, semAcesso: semAcesso, criarAcessos: criarAcessos, gravarAcessos: gravarAcessos, aplicarProjecao: aplicarProjecao, resolverCodigo: resolverCodigo, entrarAluno: entrarAluno, parteAluno: parteAluno, registar: registar, entrar: entrar, novaPassword: novaPassword, mudarPassword: mudarPassword, guardarPassword: guardarPassword, passwordsAbertas: function () { return !!abrir; }, abrirPasswords: abrirPasswords, verPassword: verPassword, criarOutra: criarOutra, normalEmail: normalEmail, nomeConta: nomeConta, codigoProva: codigoProva, limparProva: limparProva, apagarTodos: apagarTodos };
 })();
