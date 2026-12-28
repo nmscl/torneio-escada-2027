@@ -191,7 +191,7 @@
   }
   async function pintarEmFalta(dono, prova) {
     var s = await Seguro.semAcesso(dono, prova), el = document.getElementById('ed-entrada'); if (!el || !s.docs.length) return;
-    var x = document.createElement('div'); x.innerHTML = '<strong>' + s.docs.length + (s.docs.length === 1 ? ' aluno ainda sem acesso' : ' alunos ainda sem acesso') + '</strong><p class="muted">Vieram da plataforma original. O login e o PIN mantêm-se.</p><button type="button" class="secondary" data-ed="acessos-em-falta">Criar acessos em falta</button>'; el.append(x);
+    var x = document.createElement('div'); x.innerHTML = '<strong>' + s.docs.length + (s.docs.length === 1 ? ' aluno ainda sem acesso' : ' alunos ainda sem acesso') + '</strong><p class="muted">Ainda não conseguem entrar. Ficam com o login e o PIN com que foram importados.</p><button type="button" class="secondary" data-ed="acessos-em-falta">Criar acessos em falta</button>'; el.append(x);
   }
 
   /* ---------- Código e link para os alunos ---------- */

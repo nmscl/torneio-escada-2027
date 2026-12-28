@@ -44,3 +44,8 @@ html .screen-footer{padding-top:clamp(5px,.7vh,14px);padding-bottom:clamp(5px,.7
 html .ed-gate{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
 @media (max-width:700px){html .public-footer{font-size:11.5px}}
 .ed-codigo .ed-password{font-family:ui-monospace,Consolas,monospace;letter-spacing:0;font-size:20px;overflow-wrap:anywhere}
+.ed-imp-topo{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:14px 0 10px}.ed-imp-topo .field{flex:1 1 200px;margin:0}
+.ed-imp-lista{display:grid;gap:2px;max-height:38vh;overflow:auto;margin:0 0 16px;padding:6px;border-radius:var(--r-m,14px);box-shadow:inset 0 0 0 1px var(--edge)}
+.ed-imp-lista label{display:flex;gap:12px;align-items:flex-start;padding:9px 8px;cursor:pointer}.ed-imp-lista label[hidden]{display:none}
+.ed-imp-lista input{width:20px;height:20px;min-height:0;flex:none;margin:2px 0 0}.ed-imp-lista strong{overflow-wrap:anywhere}.ed-imp-lista small{display:block}.ed-imp-nota{color:var(--bad)}
+.ed-imp-falhas{max-height:38vh;overflow:auto;padding-left:20px}
