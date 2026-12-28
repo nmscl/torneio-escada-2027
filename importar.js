@@ -1,4 +1,4 @@
-/* Importar alunos de um ficheiro CSV, no separador Alunos da Gestão. Lê o que «Exportar CSV» grava e folhas feitas à mão. */
+/* Exportar e importar alunos em CSV, no separador Alunos da Gestão. Lê o que «Exportar CSV» grava e folhas feitas à mão. */
 (function () {
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var limpo = function (v) { return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); };
@@ -27,7 +27,7 @@
       else v += x;
     }
     l.push(v); r.push(l);
-    return r.map(function (a) { return a.map(function (y) { return y.replace(/\s+/g, ' ').trim().replace(/^'(?=[=+@-])/, ''); }); }).filter(function (a) { return a.some(Boolean); });
+    return r.map(function (a) { return a.map(function (y) { return y.replace(/\s+/g, ' ').trim().replace(/^="([^"]*)"$/, '$1').replace(/^'(?=[=+@-])/, ''); }); }).filter(function (a) { return a.some(Boolean); });
   }
   function genero(v) {
     var x = limpo(v); if (!x) return '';
@@ -146,5 +146,18 @@
     d.innerHTML = '<div class="form-body"><h2>' + (r.feitos ? frase.slice(0, -1) : 'Nenhum aluno importado') + '</h2>' + (r.falhas.length ? '<p>Ficaram de fora:</p><ul class="ed-imp-falhas">' + r.falhas.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + (r.faltam ? '<p>Ainda faltam criar acessos de alunos, porque o serviço de contas limita quantos se criam por hora. Mais tarde, abre Alunos e carrega em «Criar acessos em falta».</p>' : '') + '<div class="actions"><button type="button">Continuar</button></div></div>';
     d.querySelector('button').onclick = function () { d.close(); };
   }
-  document.addEventListener('click', function (ev) { var b = ev.target.closest('[data-ed=importar-csv]'); if (b) importar().catch(function (e) { notice(e.message, true); }); });
+
+  /* ---------- Exportar: tudo o que o importar lê, com o login e o PIN ---------- */
+  /* O Excel tira zeros à esquerda («001234») e muda números compridos ou parecidos com datas. Escritos como ="001234", ficam tal como são. */
+  function acesso(v) { v = String(v || ''); return /^[\d.-]/.test(v) && !/^[1-9]\d{0,9}$/.test(v) ? '="' + v + '"' : v; }
+  async function exportar() {
+    var st = s(), t = fbTournamentTarget(selectedTournament, profile.uid), ac = new Map((data.credentialRecords || []).map(function (c) { return [c.playerId, c]; }));
+    /* Quem ainda espera pela criação do acesso também já tem login e PIN */
+    (await Seguro.semAcesso(t.ownerId, t.provaId)).docs.forEach(function (d) { var p = d.data().acessoPendente; if (p && p.cc && !(ac.get(d.id) || {}).login) ac.set(d.id, { login: p.cc, pin: p.pin }); });
+    var campo = function (v) { return '"' + String(v).replace(/^([=+@-])/, "'$1").replace(/"/g, '""') + '"'; }, cru = function (v) { return '"' + acesso(v).replace(/"/g, '""') + '"'; };
+    var ls = [['Nome', 'Ano', 'Turma', 'Número', 'Escada', 'Estado', 'Nascimento', 'Login', 'PIN'].map(campo)].concat(sortedRegistrationPlayers(st).map(function (p) { var c = ac.get(p.id) || {}; return [p.name, p.schoolYear || '', p.className || '', p.number || '', group(p.gender), p.status, p.birth || ''].map(campo).concat([cru(c.login), cru(c.pin)]); }));
+    var url = URL.createObjectURL(new Blob(['\uFEFF' + ls.map(function (l) { return l.join(';'); }).join('\r\n')], { type: 'text/csv;charset=utf-8' })), a = document.createElement('a'); a.href = url; a.download = 'alunos.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(url); }, 6e4);
+    notice('Alunos exportados. O ficheiro tem os logins e os PIN: guarda-o num local seguro.');
+  }
+  document.addEventListener('click', function (ev) { var x = ev.target.closest('[data-ed=exportar-csv]'); if (x) exportar().catch(function (e) { notice(e.message, true); }); var b = ev.target.closest('[data-ed=importar-csv]'); if (b) importar().catch(function (e) { notice(e.message, true); }); });
 })();
